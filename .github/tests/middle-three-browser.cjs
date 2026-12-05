@@ -85,6 +85,7 @@ const server=http.createServer(async(req,res)=>{
   const paper=p.locator('.paper-host .report-paper').first();
   let headings=await paper.locator('th.score-subject-heading').allTextContents();
   assert.ok(headings.includes('3教科総合')&&headings.includes('5教科総合')&&headings.includes('理科'));
+  await p.locator('#reportExamDetails > summary').click();
   for(const exam of raw.exams.filter(e=>!e.subjectCount)){
     await p.locator('.report-exam-check[data-exam-id="'+exam.id+'"]').uncheck();
   }
