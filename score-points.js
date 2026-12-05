@@ -26,7 +26,7 @@
    return values;
  }
  function attachRawPoints(people,rows,mapping,headerRow,elementary){
-   const keys=elementary?['ja','ma','sc','so','two','three','threeFour','totalRaw']:POINTS_FIELDS_MIDDLE.map(x=>x[0]);
+   const keys=elementary?['ja','ma','sc','so','two','three','threeFour','totalRaw']:[...POINTS_FIELDS_MIDDLE.map(x=>x[0]),...(Object.hasOwn(mapping,'three')?['three']:[])];
    for(const person of people){
      const row=rows[person.excelRow-1]||[];
      const values=collectPoints(row,mapping,rows,headerRow,keys);
@@ -54,9 +54,10 @@
    const shared=keys.filter(k=>original?.[k]!=null&&imported?.[k]!=null);
    return shared.length>0&&shared.every(k=>Math.abs(Number(original[k])-Number(imported[k]))<=0.15);
  }
- function findMatchingExam(meta){
+ function findMatchingExam(meta,requestedSize){
    const grade=validGrade(meta.grade);
-   const candidates=state.exams.filter(e=>e.date===meta.date&&validGrade(e.grade)===grade);
+   const candidates=state.exams.filter(e=>e.date===meta.date&&validGrade(e.grade)===grade&&
+     (requestedSize===null||middleExamSize(e)===requestedSize));
    const named=candidates.filter(e=>norm(e.name)===norm(meta.name));
    if(named.length===1)return named[0];
    const byRound=candidates.filter(e=>meta.round!=null&&Number(e.round)===Number(meta.round));
@@ -73,9 +74,14 @@
        const sheet=await readXlsx(file);
        const meta=parseMeta(sheet.rows,file.name);
        const info=guessMapping(sheet.rows,sheet.maxCols);
-       const people=previewRows(sheet.rows,info.mapping,info.headerRow);
+       const elementary=isElementaryGrade(meta.grade);
+       const size=elementary?null:middleDraftSize({meta,mapping:info.mapping})||
+         (['ja','ma','en'].every(k=>info.mapping[k]>=0)&&info.mapping.three>=0?3:null);
+       if(!elementary&&!size)throw Error(file.name+'：教科数を確認できません。「模試データ」から教科数を指定してください。');
+       const mapping=elementary?info.mapping:middleImportMapping(info.mapping,size);
+       const people=previewRows(sheet.rows,mapping,info.headerRow);
        if(!people.length)throw Error(file.name+'：生徒の成績を読み取れませんでした。');
-       const exam=findMatchingExam(meta);
+       const exam=findMatchingExam(meta,size);
        const studentNames=new Map();
        for(const student of state.students){
          const key=norm(student.name);
@@ -132,7 +138,7 @@
    return Number.isInteger(n)?String(n):String(Math.round(n*10)/10);
  }
  function pairedTable(rows,elementary,cls,order='date'){
-   const choices=elementary?ELEMENTARY_FIELDS:SUBJECTS;
+   const choices=elementary?ELEMENTARY_FIELDS:middleDisplayFields(rows);
    const fields=elementary?choices.filter(([k])=>rows.some(r=>r.score?.[k]!=null||r.score?.points?.[k]!=null)):choices;
    const main=order==='name'?[['name','模試'],['date','実施日']]:[['date','実施日'],['name','模試']];
    const columnCount=fields.length*2;
@@ -235,7 +241,9 @@
      if(!Array.isArray(bundle?.exams)||!Array.isArray(bundle?.scores)||!Array.isArray(bundle?.students)){
        toast('既存の成績データが不正です。','error');return;
      }
-     let candidates=bundle.exams.filter(e=>e.date===d.meta.date&&validGrade(e.grade)===grade);
+     const requestedSize=isElementaryGrade(grade)?null:middleDraftSize(d);
+     let candidates=bundle.exams.filter(e=>e.date===d.meta.date&&validGrade(e.grade)===grade&&
+       (requestedSize===null||middleExamSize(e)===requestedSize));
      const exact=candidates.filter(e=>norm(e.name)===norm(d.meta.name));
      if(exact.length===1)candidates=exact;
      else if(d.meta.round!=null){

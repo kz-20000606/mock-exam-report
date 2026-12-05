@@ -1,0 +1,124 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http'),os=require('node:os'),{execFileSync}=require('node:child_process');
+const {chromium}=require('playwright');
+const ROOT=path.resolve(__dirname,'../..');
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
+const server=http.createServer(async(req,res)=>{
+ try{
+   const file=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
+   if(!/^(?:[a-z-]+\.(?:js|css|html|webmanifest)|icons\/[a-z0-9-]+\.png)$/.test(file))throw Error('No asset.');
+   const bytes=await fs.readFile(path.join(ROOT,file));
+   res.setHeader('Content-Type',types[path.extname(file)]);res.end(bytes);
+ }catch(_){res.writeHead(404).end();}
+});
+(async()=>{
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'exam-49-dummy-'));
+ let browser;
+ try{
+  execFileSync('python',[path.join(__dirname,'generate-dummy-exams.py'),folder]);
+  await new Promise((r,j)=>server.listen(0,'127.0.0.1',r).on('error',j));
+  browser=await chromium.launch(process.env.TEST_CHROMIUM_EXECUTABLE?{executablePath:process.env.TEST_CHROMIUM_EXECUTABLE}:{channel:'chrome'});
+  const ctx=await browser.newContext({timezoneId:'Asia/Tokyo',acceptDownloads:true}),p=await ctx.newPage(),errors=[];
+  p.setDefaultTimeout(9000);p.on('pageerror',e=>{errors.push(String(e)); console.error(e.stack);});
+  const url='http://127.0.0.1:'+server.address().port+'/';
+  const go=r=>p.locator('nav [data-route="'+r+'"]').click();
+  await p.goto(url);await go('exams');
+  const files=['three-1.xlsx','three-2-no-total.xlsx','three-3-generic-total.xlsx','three-4.xlsx','five-1.xlsx','five-2.xlsx','five-3.xlsx','incomplete-five.xlsx','elementary.xlsx'];
+  await p.locator('#excelInput').setInputFiles(files.map(f=>path.join(folder,f)));
+  const commit=p.locator('#batchCommit');
+  await commit.waitFor();
+  assert.equal(await commit.isDisabled(),true);
+  assert.equal(await p.locator('#metaSubjectCount').inputValue(),'');
+  await p.locator('#metaSubjectCount').selectOption('5');
+  assert.match(await p.locator('#appView').innerText(),/列の指定が不足しています/);
+  const setCount=async(i,n)=>{
+    await p.locator('.batch-open[data-index="'+i+'"]').click();
+    await p.locator('#metaSubjectCount').selectOption(String(n));
+  };
+  for(let i=0;i<4;i++)await setCount(i,3);
+  assert.equal(await p.locator('.batch-map[data-key="sc"]').count(),0);
+  assert.equal(await p.locator('.batch-map[data-key="so"]').count(),0);
+  assert.notEqual(await p.locator('.batch-map[data-key="three"]').inputValue(),'-1');
+  await p.locator('.batch-open[data-index="1"]').click();
+  assert.equal(await p.locator('.batch-map[data-key="three"]').inputValue(),'-1');
+  await p.locator('.batch-open[data-index="7"]').click();
+  assert.equal(await p.locator('#metaSubjectCount').inputValue(),'5');
+  assert.match(await p.locator('#appView').innerText(),/列の指定が不足しています：社会/);
+  assert.equal(await commit.isDisabled(),true);
+  await p.locator('.batch-select[data-index="7"]').uncheck();
+  assert.equal(await commit.isEnabled(),true);
+  const confirming=p.waitForEvent('dialog'),clicking=commit.click();await (await confirming).accept();await clicking;
+  await commit.waitFor({state:'hidden'});
+  const raw=await p.evaluate(()=>state);
+  assert.deepEqual(raw.exams.map(e=>e.subjectCount||5),[3,3,3,3,5,5,5]);
+  assert.equal(raw.students.length,2);
+  const filtered=raw.exams.filter(e=>e.subjectCount===3);
+  const pointsFor=exam=>raw.scores.find(r=>r.examId===exam.id);
+  assert.equal(pointsFor(filtered[0]).three,41);
+  assert.equal(pointsFor(filtered[0]).points.three,73);
+  assert.equal(pointsFor(filtered[1]).three??null,null);
+  assert.equal(pointsFor(filtered[1]).sc,null);
+  assert.equal(pointsFor(filtered[2]).three,50);
+  assert.equal(pointsFor(filtered[0]).total,null);
+  const standard=raw.exams.find(e=>!e.subjectCount);
+  assert.equal(pointsFor(standard).total,65);
+  assert.equal(pointsFor(standard).three,undefined);
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem(storageKey('2026:小5'))).scores.length),2);
+  assert.match(await p.locator('#appView').innerText(),/第1回（3教科）/);
+
+  await go('analysis');
+  const series=p.locator('#analysisSeries'),subject=p.locator('#analysisSubject');
+  await series.waitFor();
+  const options=await series.locator('option').evaluateAll(items=>items.map(x=>({label:x.text,value:x.value})));
+  assert.equal(options.length,2);
+  await series.selectOption(options.find(x=>x.label.endsWith('（3教科）')).value);
+  assert.equal(await subject.inputValue(),'three');
+  assert.equal(await subject.locator('option[value="total"]').count(),0);
+  assert.equal(await subject.locator('option[value="sc"]').count(),0);
+  assert.match(await p.locator('.analysis-details').innerText(),/3教科総合.*3教科/);
+  assert.match(await p.locator('.analysis-details').innerText(),/4\.93／回/);
+  await series.selectOption(options.find(x=>!x.label.endsWith('（3教科）')).value);
+  assert.equal(await subject.inputValue(),'total');
+  assert.match(await p.locator('.analysis-details').innerText(),/-3\.00／回/);
+
+  await go('report');
+  const paper=p.locator('.paper-host .report-paper').first();
+  let headings=await paper.locator('th.score-subject-heading').allTextContents();
+  assert.ok(headings.includes('3教科総合')&&headings.includes('5教科総合')&&headings.includes('理科'));
+  for(const exam of raw.exams.filter(e=>!e.subjectCount)){
+    await p.locator('.report-exam-check[data-exam-id="'+exam.id+'"]').uncheck();
+  }
+  headings=await paper.locator('th.score-subject-heading').allTextContents();
+  assert.deepEqual(headings,['3教科総合','国語','数学','英語']);
+  assert.match(await paper.innerText(),/3教科総合偏差値の推移/);
+  assert.doesNotMatch(await paper.innerText(),/5教科総合|社会|理科/);
+  const waiting=p.waitForEvent('download');await p.locator('#directPdfReport').click();
+  const file=await waiting,bytes=await fs.readFile(await file.path());
+  assert.equal(bytes.subarray(0,8).toString(),'%PDF-1.4');
+  assert.match(bytes.toString('latin1'),/\/Count 2/);
+  if(process.env.TEST_EXAM_PDF)await file.saveAs(process.env.TEST_EXAM_PDF);
+  assert.deepEqual(await p.evaluate(()=>archiveAll()),[]);
+  await p.locator('#reportSaveAction').click();
+  await p.locator('#openJustSavedFolder').waitFor();
+  const snapshot=(await p.evaluate(()=>archiveAll()))[0];
+  await p.locator('#openJustSavedFolder').click();
+  await p.locator('#archivePreviewPaper').waitFor();
+  assert.doesNotMatch(await p.locator('#archivePreviewPaper').innerText(),/理科|社会|5教科総合/);
+  assert.deepEqual((await p.evaluate(()=>archiveAll()))[0],snapshot);
+  await go('settings');
+  const backing=p.waitForEvent('download');
+  await p.locator('[data-action="backup"]').click();
+  const backup=await fs.readFile(await (await backing).path());
+  const other=await browser.newContext({timezoneId:'Asia/Tokyo'});
+  const restored=await other.newPage();await restored.goto(url);
+  restored.once('dialog',d=>d.accept());
+  await restored.locator('#backupInput').setInputFiles({name:'架空のバックアップ.json',mimeType:'application/json',buffer:backup});
+  await restored.locator('#alerts').getByText('バックアップを復元しました。').waitFor();
+  assert.deepEqual(await restored.evaluate(()=>state.exams.map(e=>e.subjectCount||5)),[3,3,3,3,5,5,5]);
+  assert.deepEqual((await restored.evaluate(()=>archiveAll()))[0],snapshot);
+  await other.close();
+  assert.deepEqual(errors,[]);
+  await ctx.close();
+  console.log('Middle three/five, optional total, per-file review, distinct analysis, report/PDF, fixed archive and elementary batch verified.');
+ }finally{await browser?.close();server.close();await fs.rm(folder,{recursive:true,force:true});}
+})().catch(e=>{console.error(e);process.exitCode=1;});
