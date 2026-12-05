@@ -39,6 +39,9 @@ const server=http.createServer(async(req,res)=>{
   }));
   const paper=p.locator('.paper-host .report-paper');
   assert.equal((await current()).students.length,6);
+  assert.equal(await title.getAttribute('title'),'すべての模試');
+  assert.equal(await p.getByRole('combobox',{name:'模試名',exact:true}).count(),1);
+  assert.ok(await from.isDisabled()&&await to.isDisabled());
   assert.equal(await title.locator('option').filter({hasText:'検証用の同一模試（3教科）'}).count(),1);
   assert.equal(await title.locator('option').filter({hasText:'検証用の同一模試（5教科）'}).count(),1);
   await title.selectOption({label:'範囲選択模試（5教科）'});
@@ -47,6 +50,19 @@ const server=http.createServer(async(req,res)=>{
   await from.selectOption('1');await to.selectOption('3');
   let selection=await current();
   assert.deepEqual(selection.rounds,[1,3]);
+  assert.equal(await title.getAttribute('title'),'範囲選択模試（5教科）');
+  assert.equal(await to.evaluate(el=>el===document.activeElement),true);
+  const filter=p.locator('.report-exam-filter');
+  assert.equal(await filter.locator('.report-exam-count').innerText(),'2 / 6回');
+  for(const width of [1280,360]){
+    await p.setViewportSize({width,height:900});
+    const panel=await filter.boundingBox(),start=await from.boundingBox(),end=await to.boundingBox();
+    assert.ok(panel&&start&&end&&start.height>=36&&end.height>=36);
+    assert.ok(Math.abs(start.width-end.width)<=1&&Math.abs(start.y-end.y)<=1);
+    assert.ok(start.x>=panel.x&&end.x+end.width<=panel.x+panel.width+1);
+    if(process.env.TEST_REPORT_PICKER_SCREENSHOT)await p.locator('.report-layout > .section').screenshot({path:process.env.TEST_REPORT_PICKER_SCREENSHOT+'-'+width+'.png',animations:'disabled'});
+  }
+  await p.setViewportSize({width:1280,height:900});
   assert.deepEqual(selection.students,['架空 受験A','架空 受験B']);
   assert.match(selection.name,/範囲選択模試_第1回・第3回$/);
   assert.match(await p.locator('#reportExclusion').innerText(),/4名/);

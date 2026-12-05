@@ -52,22 +52,30 @@ function reportExamIds(){
 function reportExamFilterMarkup(){
   const list=exams(),included=reportExamIds(),rounds=reportExamRounds();
   const roundOptions=which=>'<option value="">指定なし</option>'+rounds.map(n=>'<option value="'+n+'" '+(String(n)===which?'selected':'')+'>第'+n+'回</option>').join('');
-  const titleOptions=reportExamChoices().map(([key,label])=>'<option value="'+escapeHTML(key)+'" '+(key===reportExamTitle?'selected':'')+'>'+escapeHTML(label)+'</option>').join('');
+  const choices=reportExamChoices();
+  const currentTitle=choices.find(([key])=>key===reportExamTitle)?.[1]||'すべての模試';
+  const roundHint=!reportExamTitle?'模試名を選ぶと回数を絞れます。':!rounds.length?'回数の指定がない模試です。':!reportExamFrom&&!reportExamTo?'回数を指定しなければ全回を掲載します。':'';
+  const titleOptions=choices.map(([key,label])=>'<option value="'+escapeHTML(key)+'" '+(key===reportExamTitle?'selected':'')+'>'+escapeHTML(label)+'</option>').join('');
   const options=list.map(e=>'<label class="report-exam-option"><input type="checkbox" class="report-exam-check" data-exam-id="'+escapeHTML(e.id)+'" '+(included.has(e.id)?'checked':'')+'><span>'+escapeHTML(e.name)+examFormatSuffix(e)+' <small>('+escapeHTML(e.date)+')</small></span></label>').join('');
   return `<div class="report-exam-filter">
-    <strong role="status">成績表に掲載する模試（${included.size} / ${list.length}回）</strong>
+    <div class="report-exam-heading">
+      <strong>成績表に掲載する模試</strong>
+      <span class="report-exam-count" role="status">${included.size} / ${list.length}回</span>
+    </div>
     <div class="report-exam-picker">
       <label for="reportExamTitle">模試名</label>
-      <select id="reportExamTitle"><option value="">すべての模試</option>${titleOptions}</select>
+      <select class="field" id="reportExamTitle" title="${escapeHTML(currentTitle)}"><option value="">すべての模試</option>${titleOptions}</select>
       <div class="report-exam-range">
-        <label>開始回<select id="reportExamFrom" ${rounds.length?'':'disabled'}>${roundOptions(reportExamFrom)}</select></label>
-        <label>終了回<select id="reportExamTo" ${rounds.length?'':'disabled'}>${roundOptions(reportExamTo)}</select></label>
+        <label for="reportExamFrom">開始回</label>
+        <label for="reportExamTo">終了回</label>
+        <select class="field" id="reportExamFrom" ${rounds.length?'':'disabled'}>${roundOptions(reportExamFrom)}</select>
+        <select class="field" id="reportExamTo" ${rounds.length?'':'disabled'}>${roundOptions(reportExamTo)}</select>
       </div>
-      <p class="muted tiny">模試名を選ぶとその模試の全回を選択します。1回だけなら開始回と終了回を同じ回にしてください。</p>
+      ${roundHint&&!reportExamManual?'<p class="muted tiny">'+roundHint+'</p>':''}
       ${reportExamManual?'<div class="controls"><span class="muted tiny">個別に選択中</span><button type="button" class="btn small" id="applyReportExamRange">模試名・回数で選び直す</button></div>':''}
     </div>
     <details id="reportExamDetails" ${reportExamDetailOpen?'open':''}>
-      <summary>掲載する回を確認・個別に選ぶ</summary>
+      <summary>回ごとに確認・調整</summary>
       <div class="controls"><button type="button" class="btn small" id="renameReportExamSeries">模試名を一括修正</button><button type="button" class="btn small" id="reportExamsAll">すべて選択</button><button type="button" class="btn small" id="reportExamsNone">選択解除</button></div>
       <div class="report-exam-options">${options||'<span class="muted tiny">登録済みの模試がありません。</span>'}</div>
     </details>
