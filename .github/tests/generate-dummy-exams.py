@@ -17,15 +17,16 @@ def name_column(i):
         name=chr(65+r)+name
     return name
 
-def save(filename,subjects,total,round_no,month,grade='中2'):
+def save(filename,subjects,total,round_no,month,grade='中2',title='検証用の同一模試',
+         students=('テスト用 生徒A','テスト用 生徒B')):
     rows=[
-      ["模試名",f"検証用の同一模試 第{round_no}回"],
+      ["模試名",f"{title} 第{round_no}回"],
       ["学年",grade],
       ["実施日",f"2026-{month:02d}-15"],
       ["氏名"] + [c for label in subjects for c in [label,None,None]],
       [None]+['得点','順位','偏差値']*len(subjects),
     ]
-    for j,student in enumerate(["テスト用 生徒A","テスト用 生徒B"]):
+    for j,student in enumerate(students):
         vals=[]
         for k,label in enumerate(subjects):
             dev=total+j if label in ('3教科総合','総合','5教科総合','3・4教科','2教科') else 50+round_no+k+j
@@ -56,3 +57,8 @@ for i in range(1,4):
     save(f'five-{i}.xlsx',common+['理科','社会','5教科総合'],68-i*3,i,4+i)
 save('incomplete-five.xlsx',common+['理科','5教科総合'],60,5,9)
 save('elementary.xlsx',['国語','算数','理科','社会','2教科','3・4教科','総合'],60,1,5,grade='小5')
+
+select_subjects=common+['理科','社会','5教科総合']
+for round_no,month,roster in [(1,5,['架空 受験A']), (3,7,['架空 受験B']), (4,8,['架空 受験D'])]:
+    save(f'range-{round_no}.xlsx',select_subjects,56,round_no,month,title='範囲選択模試',students=roster)
+save('range-other.xlsx',select_subjects,61,1,6,title='別シリーズ模試',students=['架空 対象外C'])

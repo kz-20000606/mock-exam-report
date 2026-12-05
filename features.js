@@ -158,11 +158,7 @@ function reportExamNameParts(students){
  const relevant=exams().filter(e=>activeIds.has(e.id));
  const groups=new Map();
  for(const exam of relevant){
-   const label=String(exam.name||'模試').normalize('NFKC').trim();
-   const roundInName=label.match(/第\s*(\d+)\s*回/);
-   const round=Number.isInteger(Number(exam.round))&&Number(exam.round)>0?Number(exam.round):(roundInName?Number(roundInName[1]):null);
-   // Importer includes the round in exam.name; remove it to avoid duplicate "第n回".
-   const base=label.replace(/第\s*\d+\s*回/g,'').replace(/[\s　()（）・_\-]+$/g,'').trim()||'模試';
+   const {name:base,round}=reportExamLabel(exam);
    if(!groups.has(base))groups.set(base,{rounds:new Set(),other:0});
    if(round!==null)groups.get(base).rounds.add(round);
    else groups.get(base).other++;
@@ -188,7 +184,14 @@ function openReportDB(){if(archiveDbPromise)return archiveDbPromise;archiveDbPro
 async function archiveAll(){const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readonly');const req=tx.objectStore('reports').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})}
 async function archivePutMany(items){if(restoreInProgress)throw Error('バックアップの復元中です。');if(!items.length)return;const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');for(const r of items)tx.objectStore('reports').put(r);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
 async function archiveRemove(id){if(restoreInProgress)throw Error('バックアップの復元中です。');const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');tx.objectStore('reports').delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
-function reportSelection(){const ids=selected.size?[...selected]:state.students.map(s=>s.id);return ids.map(id=>state.students.find(s=>s.id===id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ja'))}
+function reportStudentCandidates(){
+ return state.students.filter(s=>!selected.size||selected.has(s.id)).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+}
+function reportSelection(candidates=reportStudentCandidates()){
+ const examIds=reportExamIds();
+ const attendees=new Set(state.scores.filter(s=>examIds.has(s.examId)).map(s=>s.studentId));
+ return candidates.filter(s=>attendees.has(s.id));
+}
 function snapshotReports(students){const now=new Date().toISOString();const [year,grade]=activeWorkspace.split(':');return students.map(s=>({id:makeId(),workspace:activeWorkspace,studentId:s.id,name:s.name,year:Number(year),grade,createdAt:now,title:filenameFor([s]),html:paperMarkup(s)}))}
 async function saveSelectedReports(){const people=reportSelection();if(!people.length){toast('保存する生徒がいません。','error');return}try{await archivePutMany(snapshotReports(people));toast(`${people.length}名分の成績表を保存しました。`)}catch(e){toast('成績表の保存に失敗しました：'+e.message,'error')}}
 function archiveMenu(){const menu=$('.sidebar nav');if(!menu||menu.querySelector('[data-route="archive"]'))return;const btn=document.createElement('button');btn.dataset.route='archive';btn.textContent='保存済み成績表';menu.insertBefore(btn,menu.querySelector('[data-route="settings"]'));btn.addEventListener('click',()=>{if(batchDrafts.length&& !confirm('Excelの取り込みを中断しますか？'))return;batchDrafts=[];goto('archive')})}
