@@ -376,10 +376,12 @@ commitBatchImport=function(){
       const grade=validGrade(d.meta.grade);
       if(grade==='未分類')throw Error(`${d.file.name}：学年を判別できません。詳細画面で正しい学年（小1〜小6・中1〜中3）を指定してください。`);
       const id=wk(yearOfDate(d.meta.date),grade),bundle=getStage(id),m=d.meta;
-      if(bundle.exams.some(e=>e.name===m.name && e.date===m.date && validGrade(e.grade)===grade)){
+      const size=isKnownElementary(grade)?null:middleDraftSize(d);
+      if(bundle.exams.some(e=>e.name===m.name && e.date===m.date && validGrade(e.grade)===grade&&
+        (size===null||middleExamSize(e)===size))){
         throw Error(`${d.file.name}：${id.replace(':','年度・')}に同じ模試が登録されています。`);
       }
-      const exam={id:makeId(),name:m.name,date:m.date,grade,round:m.round};
+      const exam={id:makeId(),name:m.name,date:m.date,grade,round:m.round,...(size===3?{subjectCount:3}:{})};
       bundle.exams.push(exam);
       for(const p of d.people){
         const matches=bundle.students.filter(s=>norm(s.name)===norm(p.name));

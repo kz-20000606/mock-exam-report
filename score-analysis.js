@@ -42,12 +42,20 @@
   const nameOf=e=>String(e?.name||'').normalize('NFKC')
     .replace(/第\s*\d+\s*回/g,'').replace(/\(?\d{4}[-\/年]\d{1,2}.*?\)?/g,'')
     .replace(/[\s　_＿\-‐－]+/g,'').trim()||'名称未設定';
-  const showNameOf=key=>key==='__all__'?'全模試（比較は同一系列内）':key;
-  const compatibleFields=()=>isElementaryGrade(activeWorkspace.split(':')[1])?ELEMENTARY_FIELDS:SUBJECTS;
+  function showNameOf(key){
+    if(!key)return '';
+    const [name,size]=JSON.parse(key);
+    return name+(size===3?'（3教科）':'');
+  }
+  function compatibleFields(){
+    if(isElementaryGrade(activeWorkspace.split(':')[1]))return ELEMENTARY_FIELDS;
+    const group=groups().find(([key])=>key===series)?.[1];
+    return group?.[0]?.subjectCount===3?MIDDLE_THREE_FIELDS:SUBJECTS;
+  }
   function groups(){
     const map=new Map();
     for(const exam of exams()){
-      const key=nameOf(exam);
+      const key=JSON.stringify([nameOf(exam),middleExamSize(exam)]);
       if(!map.has(key))map.set(key,[]);
       map.get(key).push(exam);
     }
@@ -55,10 +63,10 @@
       String(b[1].at(-1)?.date||'').localeCompare(String(a[1].at(-1)?.date||'')));
   }
   function ensureSelected(){
-    const fields=compatibleFields();
-    if(!fields.some(([key])=>key===subject))subject=fields[0]?.[0]||'total';
     const matches=groups();
     if(!matches.some(([key])=>key===series))series=matches[0]?.[0]||'';
+    const fields=compatibleFields();
+    if(!fields.some(([key])=>key===subject))subject=fields[0]?.[0]||'total';
   }
   function scoreNumber(row,key){
     const value=row?.score?.[key];
@@ -81,7 +89,7 @@
     const slope=covariance/variance;
     return {slope,intercept:meanY-slope*meanX,rounds:sample.length,count:points.length,points};
   }
-  function analyzeSeries(student,key,group){
+  function analyzeSeries(student,key,group,seriesName){
     const all=scoresOf(student.id,new Set(group.map(e=>e.id)));
     // Only a consecutive pair of exam rounds counts as a 'recent change'.
     const values=all.map(row=>scoreNumber(row,key));
@@ -125,7 +133,7 @@
       const changedDirection=steps.some(v=>v>0)&&steps.some(v=>v<0);
       if(span>=thresholds.swing&&changedDirection)add('unstable','上昇と下降を繰り返し、直近4回の最大・最小差 '+span.toFixed(1));
     }
-    return {student,series:key,all,values,latest,previous,recent,flags,reasons,
+    return {student,series:seriesName,all,values,latest,previous,recent,flags,reasons,
       hasData:available.length>=2,available:available.length,trend};
   }
   const isUpFlag=k=>['up','rapidUp','sustainedUp','longUp'].includes(k);
@@ -139,7 +147,7 @@
     ensureSelected();
     const selectedGroup=groups().find(([key])=>key===series);
     if(!selectedGroup)return [];
-    return state.students.map(stu=>analyzeSeries(stu,subject,selectedGroup[1]));
+    return state.students.map(stu=>analyzeSeries(stu,subject,selectedGroup[1],selectedGroup[0]));
   }
   function priority(row){
     if(row.flags.includes('rapidDown'))return 0;
@@ -294,7 +302,7 @@
     return '<div class="analysis-view">'+
       '<section class="analysis-filter-panel"><div class="analysis-panel-title"><span class="analysis-section-number">1</span><div><strong>分析条件</strong><p>'+escapeHTML(year)+'年度・'+escapeHTML(grade)+'の登録済み模試から分析します。</p></div></div>'+
       '<div class="analysis-controls"><label>分析科目<select id="analysisSubject" class="field">'+compatibleFields().map(([k,l])=>opt(k,l,subject)).join('')+'</select></label>'+
-      '<label>模試シリーズ<select id="analysisSeries" class="field">'+(groups().length?groups().map(([k])=>opt(k,k,series)).join(''):opt('','模試が未登録',''))+'</select></label></div>'+
+      '<label>模試シリーズ<select id="analysisSeries" class="field">'+(groups().length?groups().map(([k])=>opt(k,showNameOf(k),series)).join(''):opt('','模試が未登録',''))+'</select></label></div>'+
       thresholdControls()+'</section>'+
       '<section class="analysis-classification-panel"><div class="analysis-panel-title"><span class="analysis-section-number">2</span><div><strong>成績変化の分類</strong><p>分類を選ぶと、該当する生徒の一覧が切り替わります。</p></div></div>'+
       '<div class="analysis-mode-grid">'+modeButtons+'</div>'+subButtons+'</section>'+
