@@ -1,0 +1,29 @@
+name: Mock Exam Report data safety
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [fix/safe-workspace-restore-v48]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        shell: bash
+        run: for f in *.js .github/tests/*.cjs; do node --check "$f" || exit 1; done
+      - name: Verify data safety in Chrome
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+          node .github/tests/data-safety-browser.cjs

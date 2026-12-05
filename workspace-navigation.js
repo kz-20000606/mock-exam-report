@@ -34,11 +34,7 @@
     const targetScope = scopeForRoute(destination);
     const desired = targetScope ? preferences[targetScope] : null;
     if (valid(desired) && desired !== activeWorkspace && !batchDrafts.length) {
-      if (!save()) return;
-      activeWorkspace = desired;
-      localStorage.setItem(ACTIVE_WORKSPACE_KEY, desired);
-      registerWorkspace(desired);
-      load();
+      if (!selectWorkspaceSafely(desired)) return;
       selected.clear();
       currentStudent = null;
       reportIndex = 0;
