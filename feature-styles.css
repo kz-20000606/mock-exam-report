@@ -53,12 +53,27 @@
   .folder-table .folder-actions .btn{width:100%;white-space:normal;min-width:0;text-align:center}
 }
 
-/* Select included exam rounds on the report creation screen. */
-.report-exam-filter{margin:16px 0 12px;padding:12px;border:1px solid #dce2e8;border-radius:4px;background:#f9fbfd}
-.report-exam-filter>.controls{gap:6px}
-.report-exam-filter>.controls strong{font-size:13px}
+/* Match the surrounding output settings rather than nesting another card. */
+.report-exam-filter{margin:18px 0 14px;padding:14px 0 9px;border-block:1px solid var(--border);min-width:0}
+.report-exam-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 8px;margin-bottom:10px}
+.report-exam-heading strong{font-size:13px}
+.report-exam-count{font-size:11px;font-variant-numeric:tabular-nums;color:var(--blue);background:var(--soft);border-radius:4px;padding:2px 7px;white-space:nowrap}
+.report-exam-picker{display:grid;gap:5px;min-width:0}
+.report-exam-picker p{margin:2px 0 0;line-height:1.5}
+.report-exam-picker label{font-size:12px;font-weight:700}
+.report-exam-picker select.field{appearance:none;width:100%;min-width:0;min-height:36px;padding:7px 26px 7px 9px;font-size:13px;text-overflow:ellipsis;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m2 2 4 4 4-4' fill='none' stroke='%23516a81' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 9px center / 12px 8px no-repeat}
+.report-exam-picker select.field:disabled{color:#5c6d7e;background-color:var(--soft);border-color:var(--border);opacity:1}
+.report-exam-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;margin-top:4px}
+.report-exam-filter details{margin-top:8px}
+.report-exam-filter summary{display:flex;align-items:center;gap:7px;min-height:33px;padding:5px 0;color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;list-style:none}
+.report-exam-filter summary::-webkit-details-marker{display:none}
+.report-exam-filter summary::before{content:"";display:block;width:5px;height:5px;margin:0 3px 0 1px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+.report-exam-filter details[open]>summary::before{transform:rotate(45deg)}
+.report-exam-filter summary:focus-visible{outline:2px solid #bfd1e4;outline-offset:2px;border-radius:3px}
 .report-exam-filter .controls{gap:5px}
-.report-exam-filter .report-exam-options{max-height:205px;overflow-y:auto;display:grid;gap:8px;margin-top:10px;padding-right:3px}
+.report-exam-filter details>.controls{margin-top:4px}
+.report-exam-options{max-height:205px;overflow-y:auto;display:grid;gap:7px;margin-top:8px;padding-right:3px}
+@media(forced-colors:active){.report-exam-picker select.field{appearance:auto;background-image:none;padding-right:7px}}
 .report-exam-option{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5;cursor:pointer;overflow-wrap:anywhere}
 .report-exam-option input{margin-top:3px;accent-color:#285b8d;flex-shrink:0}
 .report-exam-option small{color:#748391}
@@ -412,14 +427,3 @@
 .analysis-regression-caption i{display:inline-block;width:18px;height:0;border-top:2px dashed #d18a38;vertical-align:middle;margin-right:5px}
 .analysis-regression-status{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:11px 12px;border:1px solid #dfe7ee;border-radius:5px;margin:0 0 12px;font-size:12px}
 .analysis-regression-status span{font-variant-numeric:tabular-nums;color:#455d71}
-
-.report-exam-filter>strong{font-size:13px}
-.report-exam-picker{display:grid;gap:6px;margin-top:10px}
-.report-exam-picker p{margin:0 0 4px}
-.report-exam-picker label{font-size:12px;font-weight:600}
-.report-exam-picker select{width:100%;min-width:0}
-.report-exam-range{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.report-exam-range label{display:grid;gap:4px}
-.report-exam-filter details{margin-top:10px}
-.report-exam-filter summary{cursor:pointer;font-size:12px;font-weight:600}
-.report-exam-filter details>.controls{margin-top:8px}
