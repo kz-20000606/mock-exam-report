@@ -55,8 +55,12 @@
   async function restore(entry){
     restoring=true;
     try{
+      const previousRoute=route;
       route=entry.route;
-      if(activeWorkspace!==entry.workspace)switchWorkspace(entry.workspace);
+      if(activeWorkspace!==entry.workspace){
+        switchWorkspace(entry.workspace);
+        if(activeWorkspace!==entry.workspace){route=previousRoute;render();return false;}
+      }
       route=entry.route;
       selected=new Set(entry.selectedIds.filter(id=>state.students.some(s=>s.id===id)));
       currentStudent=entry.studentId;
@@ -71,6 +75,7 @@
       render();
       if(route==='archive'&&typeof refreshArchive==='function')await refreshArchive();
       window.scrollTo(0,0);
+      return true;
     }finally{restoring=false;update()}
   }
   async function goBack(){
@@ -80,8 +85,7 @@
       batchDrafts=[];
     }
     try{
-      await restore(stack[stack.length-1]);
-      stack.pop();update();
+      if(await restore(stack[stack.length-1])){stack.pop();update();}
     }catch(error){console.error(error);toast('前の画面に戻れませんでした。','error')}
   }
   // Folder transitions do not use goto(), so track them separately.

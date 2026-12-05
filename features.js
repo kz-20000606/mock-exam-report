@@ -8,15 +8,79 @@ const yearOfDate=(str)=>{const d=String(str||'').match(/^(\d{4})-(\d{2})/);retur
 const validGrade=(s)=>{const m=String(s||'').normalize('NFKC').match(/([小中])\s*([1-6])/);return m&&(m[1]==='小'||Number(m[2])<=3)?m[1]+m[2]:'未分類'};
 const wk=(y,g)=>`${Number(y)}:${g}`;
 const storageKey=(id)=>WORKSPACE_DATA_PREFIX+id;
-let activeWorkspace=localStorage.getItem(ACTIVE_WORKSPACE_KEY)||wk(yearOfDate(new Date().toISOString().slice(0,10)),'中2');
+const validWorkspaceId=id=>typeof id==='string'&&/^\d{4}:(中[123]|小[1-6]|未分類)$/.test(id);
+const storedActiveWorkspace=localStorage.getItem(ACTIVE_WORKSPACE_KEY);
+let activeWorkspace=validWorkspaceId(storedActiveWorkspace)?storedActiveWorkspace:wk(yearOfDate(new Date().toISOString().slice(0,10)),'中2');
 let savedReportsView=[];
 let archiveCurrentId=null;
 let archiveDbPromise=null;
 
-function copyStateIntoCurrent(data){const next=DEFAULT_DATA();Object.assign(next,data||{});for(const k of ['students','exams','scores'])if(!Array.isArray(next[k]))next[k]=[];next.comments=next.comments&&typeof next.comments==='object'?next.comments:{};next.settings=next.settings&&typeof next.settings==='object'?next.settings:{commentMode:false};Object.assign(state,next)}
-function workspaceIds(){try{const a=JSON.parse(localStorage.getItem(WORKSPACES_META_KEY)||'[]');return Array.isArray(a)?a:[]}catch(_){return []}}
-function registerWorkspace(id){const all=workspaceIds();if(!all.includes(id)){all.push(id);all.sort();localStorage.setItem(WORKSPACES_META_KEY,JSON.stringify(all))}}
-function safeWriteWorkspace(id,data){localStorage.setItem(storageKey(id),JSON.stringify(data));registerWorkspace(id)}
+let loadedWorkspace=null,loadedWorkspaceRaw=null,restoreInProgress=false;
+const recordObject=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
+const validWorkspaceData=value=>recordObject(value)&&['students','exams','scores'].every(key=>Array.isArray(value[key]));
+const labelWorkspace=id=>id.replace(':','年度・');
+function copyStateIntoCurrent(data){
+ const next={...DEFAULT_DATA(),...data};
+ if(!recordObject(next.comments))next.comments={};
+ if(!recordObject(next.settings))next.settings={commentMode:false};
+ for(const key of Object.keys(state))delete state[key];
+ Object.defineProperties(state,Object.getOwnPropertyDescriptors(next));
+}
+function workspaceIds(){
+ try{const a=JSON.parse(localStorage.getItem(WORKSPACES_META_KEY)||'[]');return Array.isArray(a)?a.filter(validWorkspaceId):[]}
+ catch(_){return []}
+}
+function storedWorkspaceIds(){
+ const ids=new Set(workspaceIds());
+ for(let i=0;i<localStorage.length;i++){
+   const key=localStorage.key(i);
+   if(key?.startsWith(WORKSPACE_DATA_PREFIX)){
+     const id=key.slice(WORKSPACE_DATA_PREFIX.length);
+     if(validWorkspaceId(id))ids.add(id);
+   }
+ }
+ return [...ids].sort();
+}
+function readWorkspace(id){
+ if(!validWorkspaceId(id))throw Error('年度・学年が不正です。');
+ const raw=localStorage.getItem(storageKey(id));
+ if(raw===null)return {raw,data:DEFAULT_DATA()};
+ try{
+   const data=JSON.parse(raw);
+   if(validWorkspaceData(data))return {raw,data};
+ }catch(_){}
+ throw Error(labelWorkspace(id)+' の保存データを読み込めません。元のデータは変更していません。');
+}
+function installWorkspace(id,snapshot){
+ copyStateIntoCurrent(snapshot.data);
+ loadedWorkspace=id;loadedWorkspaceRaw=snapshot.raw;
+ const notice=$('#workspaceReadNotice');
+ if(notice){notice.hidden=true;notice.textContent='';}
+}
+function registerWorkspace(id){
+ const all=workspaceIds();
+ if(!all.includes(id))localStorage.setItem(WORKSPACES_META_KEY,JSON.stringify([...all,id].sort()));
+}
+function safeWriteWorkspace(id,data){
+ if(restoreInProgress)throw Error('バックアップの復元中です。');
+ if(!validWorkspaceId(id)||!validWorkspaceData(data))throw Error('年度・学年の保存データが不正です。');
+ const key=storageKey(id),raw=localStorage.getItem(key);
+ localStorage.setItem(key,JSON.stringify(data));
+ try{registerWorkspace(id)}catch(e){
+   if(raw===null)localStorage.removeItem(key);else localStorage.setItem(key,raw);
+   throw e;
+ }
+}
+function selectWorkspaceSafely(id){
+ if(restoreInProgress){toast('バックアップの復元中です。','error');return false;}
+ try{
+   // Do not change the current view or write grades until the target is readable.
+   const target=readWorkspace(id);
+   localStorage.setItem(ACTIVE_WORKSPACE_KEY,id);
+   activeWorkspace=id;installWorkspace(id,target);
+   return true;
+ }catch(e){toast(e.message,'error');return false}
+}
 function migrateLegacy(){
  if(localStorage.getItem(WORKSPACES_META_KEY))return;
  const raw=localStorage.getItem(KEY);
@@ -28,24 +92,48 @@ function migrateLegacy(){
  const examToWorkspace=new Map([...bundles].flatMap(([id,b])=>b.exams.map(e=>[e.id,id])));
  for(const record of old.scores){const id=examToWorkspace.get(record.examId);if(id)get(id).scores.push({...record});}
  for(const [id,b] of bundles){const ids=new Set(b.scores.map(s=>s.studentId));b.students=(old.students||[]).filter(s=>ids.has(s.id)).map(s=>({...s}));b.comments=Object.fromEntries(Object.entries(old.comments||{}).filter(([s])=>ids.has(s)));b.settings={...(old.settings||{})}}
- // Write every workspace before marking the migration complete. The v1 data remains untouched.
+ // Keep v1 untouched, and never replace a workspace already present.
  if(!bundles.size)get(activeWorkspace);
- for(const [id,b] of bundles)safeWriteWorkspace(id,b);
- const ids=[...bundles.keys()].sort();activeWorkspace=ids.includes(activeWorkspace)?activeWorkspace:ids[0];
- localStorage.setItem(ACTIVE_WORKSPACE_KEY,activeWorkspace);
- localStorage.setItem(WORKSPACES_META_KEY,JSON.stringify(ids));
+ const ids=[...new Set([...storedWorkspaceIds(),...bundles.keys()])].sort();
+ const target=ids.includes(activeWorkspace)?activeWorkspace:ids[0];
+ const entries=[...bundles].filter(([id])=>localStorage.getItem(storageKey(id))===null);
+ const change=prepareRestoreWrites({legacy:false,entries,target});
+ try{applyRestoreWrites(change)}catch(e){throw rollbackRestoreWrites(change,e);}
+ activeWorkspace=target;
 }
-migrateLegacy();
-save=function(){try{safeWriteWorkspace(activeWorkspace,state);return true}catch(e){toast('保存できませんでした。空き容量を確認し、バックアップを取ってください。','error');return false}};
-load=function(){const raw=localStorage.getItem(storageKey(activeWorkspace));if(!raw){copyStateIntoCurrent(DEFAULT_DATA());return;}try{copyStateIntoCurrent(JSON.parse(raw))}catch(_){toast('保存データを読み込めません。バックアップから復元してください。','error')}};
+try{migrateLegacy()}catch(e){toast('旧版の保存データを移行できませんでした。','error')}
+save=function(){
+ if(restoreInProgress){toast('バックアップの復元中です。','error');return false;}
+ if(loadedWorkspace!==activeWorkspace){toast('保存データを読み込めないため、上書きを停止しました。','error');return false;}
+ try{
+   if(localStorage.getItem(storageKey(activeWorkspace))!==loadedWorkspaceRaw){
+     toast('別の画面で保存データが変わりました。上書きせず、再読み込みしてください。','error');return false;
+   }
+   safeWriteWorkspace(activeWorkspace,state);
+   loadedWorkspaceRaw=localStorage.getItem(storageKey(activeWorkspace));
+   return true;
+ }catch(e){toast('保存できませんでした。空き容量を確認してください。','error');return false}
+};
+load=function(){
+ try{installWorkspace(activeWorkspace,readWorkspace(activeWorkspace));return true;}
+ catch(e){
+   // A failed startup/reload cannot reuse another grade or save an empty view.
+   loadedWorkspace=null;loadedWorkspaceRaw=null;
+   copyStateIntoCurrent(DEFAULT_DATA());
+   const message=e.message+' この年度・学年への保存を停止しています。';
+   const notice=$('#workspaceReadNotice');
+   if(notice){notice.textContent=message;notice.hidden=false;}
+   else toast(message,'error');
+   return false;
+ }
+};
 load();selected.clear();
 
 function switchWorkspace(id){
  if(batchDrafts.length){toast('Excelの読み込みを完了または中止してから学年を切り替えてください。','error');return;}
  if(!/^\d{4}:(中[123]|小[1-6]|未分類)$/.test(id))return;
  if(id===activeWorkspace)return;
- if(!save())return;
- activeWorkspace=id;localStorage.setItem(ACTIVE_WORKSPACE_KEY,id);registerWorkspace(id);load();
+ if(!selectWorkspaceSafely(id)){render();return;}
  selected.clear();currentStudent=null;reportIndex=0;searchText='';gradeFilter='all';archiveCurrentId=null;savedReportsView=[];
  // Keep the current workflow open when switching grades; a student detail needs a new selection.
  if(route==='detail')route='students';
@@ -98,9 +186,8 @@ function filenameFor(students){return safeReportFilename(reportDefaultBaseName(s
 
 function openReportDB(){if(archiveDbPromise)return archiveDbPromise;archiveDbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('mock-exam-report-archive',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('reports')){const store=db.createObjectStore('reports',{keyPath:'id'});store.createIndex('workspace','workspace',{unique:false});store.createIndex('createdAt','createdAt',{unique:false});}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});return archiveDbPromise;}
 async function archiveAll(){const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readonly');const req=tx.objectStore('reports').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})}
-async function archivePutMany(items){if(!items.length)return;const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');for(const r of items)tx.objectStore('reports').put(r);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
-async function archiveClear(){const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');tx.objectStore('reports').clear();tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
-async function archiveRemove(id){const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');tx.objectStore('reports').delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
+async function archivePutMany(items){if(restoreInProgress)throw Error('バックアップの復元中です。');if(!items.length)return;const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');for(const r of items)tx.objectStore('reports').put(r);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
+async function archiveRemove(id){if(restoreInProgress)throw Error('バックアップの復元中です。');const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');tx.objectStore('reports').delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
 function reportSelection(){const ids=selected.size?[...selected]:state.students.map(s=>s.id);return ids.map(id=>state.students.find(s=>s.id===id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ja'))}
 function snapshotReports(students){const now=new Date().toISOString();const [year,grade]=activeWorkspace.split(':');return students.map(s=>({id:makeId(),workspace:activeWorkspace,studentId:s.id,name:s.name,year:Number(year),grade,createdAt:now,title:filenameFor([s]),html:paperMarkup(s)}))}
 async function saveSelectedReports(){const people=reportSelection();if(!people.length){toast('保存する生徒がいません。','error');return}try{await archivePutMany(snapshotReports(people));toast(`${people.length}名分の成績表を保存しました。`)}catch(e){toast('成績表の保存に失敗しました：'+e.message,'error')}}
@@ -119,20 +206,121 @@ render=function(){if(route==='archive'){renderArchiveView();refreshArchive();ret
 const originalPrintReports=printReports;
 printReports=function(){const list=reportSelection();if(!list.length)return toast('印刷する生徒がいません。','error');const proposed=filenameFor(list);if(!confirm(`${list.length}名分を印刷・PDF保存します。\n保存済み成績表にも個別に記録します。`))return;archivePutMany(snapshotReports(list)).catch(e=>toast('成績表の履歴保存に失敗しました：'+e.message,'error'));printPaperHTML(list.map(paperMarkup),proposed)};
 window.addEventListener('afterprint',()=>{if(window.__priorReportTitle!==undefined){document.title=window.__priorReportTitle;delete window.__priorReportTitle}});
-backup=async function(){try{save();const data={type:'mock-exam-report-backup',version:2,date:new Date().toISOString(),activeWorkspace,workspaces:Object.fromEntries(workspaceIds().map(id=>[id,JSON.parse(localStorage.getItem(storageKey(id))||'null')]).filter(([,v])=>v)),reports:await archiveAll()};download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),`成績管理バックアップ_全学年_${formatNow()}.json`)}catch(e){toast('バックアップの作成に失敗しました：'+e.message,'error')}};
-async function restoreAllWorkspaces(file){const data=JSON.parse(await file.text());if(data.type!=='mock-exam-report-backup')throw Error('成績管理のバックアップではありません');if(data.version===1){if(!Array.isArray(data.data?.exams))throw Error('旧形式のデータが不正です');const b=data.data;const id=activeWorkspace;if(!confirm('旧形式のバックアップを現在の年度・学年に復元しますか？（現在のデータは置き換え）'))return;safeWriteWorkspace(id,b);load();selected.clear();goto('home');return}
- if(data.version!==2||!data.workspaces||typeof data.workspaces!=='object'||!Array.isArray(data.reports))throw Error('バックアップ形式が不正です');for(const [id,v] of Object.entries(data.workspaces)){if(!/^\d{4}:(中[123]|小[1-6]|未分類)$/.test(id)||!Array.isArray(v?.students)||!Array.isArray(v?.exams)||!Array.isArray(v?.scores))throw Error('年度・学年別のデータが不正です')}
- if(!confirm('バックアップ内の年度・学年データで現在の保存内容を置き換えます。続行しますか？'))return;
- // Put archived snapshots first, then replace all workspace records. Existing legacy v1 is not modified.
- await archiveClear();await archivePutMany(data.reports.filter(r=>r&&r.id&&(typeof r.html==='string'||(r.kind==='report-folder-title'&&typeof r.folderId==='string'&&typeof r.title==='string')||(r.kind==='report-folder'&&Array.isArray(r.papers)&&r.papers.every(p=>p&&p.id&&typeof p.html==='string')))));
- for(const [id,v] of Object.entries(data.workspaces))safeWriteWorkspace(id,v);
- activeWorkspace=data.activeWorkspace in data.workspaces?data.activeWorkspace:Object.keys(data.workspaces)[0]||activeWorkspace;
- localStorage.setItem(ACTIVE_WORKSPACE_KEY,activeWorkspace);load();selected.clear();archiveCurrentId=null;goto('home');toast('バックアップを復元しました。')
+backup=async function(){
+ try{
+   if(restoreInProgress)throw Error('バックアップの復元中です。');
+   const target=activeWorkspace,ids=()=>[...new Set([...storedWorkspaceIds(),target])].sort();
+   // A backup reads storage only; it never saves the currently displayed view.
+   const snapshots=ids().map(id=>[id,readWorkspace(id)]);
+   const reports=await archiveAll();
+   if(restoreInProgress||activeWorkspace!==target||JSON.stringify(ids())!==JSON.stringify(snapshots.map(([id])=>id))||
+      snapshots.some(([id,item])=>localStorage.getItem(storageKey(id))!==item.raw))
+     throw Error('読み取り中にデータが変わりました。もう一度バックアップを試してください。');
+   const workspaces=Object.fromEntries(snapshots.filter(([id,item])=>item.raw!==null||id===target).map(([id,item])=>[id,item.data]));
+   const data={type:'mock-exam-report-backup',version:2,date:new Date().toISOString(),activeWorkspace:target,workspaces,reports};
+   download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),`成績管理バックアップ_全学年_${formatNow()}.json`);
+ }catch(e){toast('バックアップの作成に失敗しました：'+e.message,'error')}
+};
+function validArchiveId(id){return typeof id==='string'&&id.length>0||Number.isFinite(id)}
+function validArchivedRecord(r){
+ if(!recordObject(r)||!validArchiveId(r.id))return false;
+ if(r.kind==='report-folder')return Array.isArray(r.papers)&&r.papers.every(p=>recordObject(p)&&validArchiveId(p.id)&&typeof p.html==='string');
+ if(r.kind==='report-folder-title')return typeof r.folderId==='string'&&typeof r.title==='string';
+ return typeof r.html==='string'; // legacy single-student snapshot
+}
+function readRestorePlan(data){
+ if(data?.type!=='mock-exam-report-backup')throw Error('成績管理のバックアップではありません。');
+ if(data.version===1){
+   if(!validWorkspaceData(data.data))throw Error('旧形式のデータが不正です。');
+   return {legacy:true,target:activeWorkspace,entries:[[activeWorkspace,data.data]],reports:[]};
+ }
+ if(data.version!==2||!recordObject(data.workspaces)||!Array.isArray(data.reports))throw Error('バックアップ形式が不正です。');
+ const entries=Object.entries(data.workspaces);
+ if(!entries.every(([id,value])=>validWorkspaceId(id)&&validWorkspaceData(value)))throw Error('年度・学年別のデータが不正です。');
+ if(!data.reports.every(validArchivedRecord)||new Set(data.reports.map(r=>r.id)).size!==data.reports.length)
+   throw Error('保存済み成績表の内容が不正です。元のデータは変更していません。');
+ if(!entries.length&&!data.reports.length)throw Error('復元できるデータがありません。');
+ const target=entries.some(([id])=>id===data.activeWorkspace)?data.activeWorkspace:entries[0]?.[0]||activeWorkspace;
+ if(!entries.length)readWorkspace(target);
+ return {legacy:false,target,entries,reports:data.reports};
+}
+function prepareRestoreWrites(plan){
+ const writes=new Map(plan.entries.map(([id,d])=>[storageKey(id),JSON.stringify(d)]));
+ writes.set(WORKSPACES_META_KEY,JSON.stringify([...new Set([...storedWorkspaceIds(),...plan.entries.map(([id])=>id)])].sort()));
+ if(!plan.legacy)writes.set(ACTIVE_WORKSPACE_KEY,plan.target);
+ return {writes,before:new Map([...writes].map(([key])=>[key,localStorage.getItem(key)])),applied:[]};
+}
+function applyRestoreWrites(change){
+ for(const [key,expected] of change.before){
+   if(localStorage.getItem(key)!==expected)throw Error('別の画面で保存内容が変わったため、復元を中止しました。');
+ }
+ for(const [key,value] of change.writes){
+   if(value===change.before.get(key))continue;
+   localStorage.setItem(key,value);change.applied.push(key);
+ }
+}
+function rollbackRestoreWrites(change,error){
+ let incomplete=false;
+ for(const key of [...change.applied].reverse()){
+   try{
+     // Never overwrite another tab's newer data during recovery.
+     if(localStorage.getItem(key)!==change.writes.get(key)){incomplete=true;continue;}
+     const old=change.before.get(key);
+     if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);
+   }catch(_){incomplete=true;}
+ }
+ return incomplete?Error('元の年度・学年データの一部を安全に戻せませんでした。これ以上保存せず、バックアップを確認してください。'):error;
+}
+async function restoreArchiveAndWorkspaces(reports,change){
+ const db=await openReportDB();
+ return new Promise((resolve,reject)=>{
+   const tx=db.transaction('reports','readwrite');
+   let failure=null;
+   tx.oncomplete=()=>resolve();
+   tx.onabort=()=>reject(rollbackRestoreWrites(change,failure||tx.error||Error('保存済み成績表を復元できませんでした。')));
+   const abort=e=>{failure=e;try{tx.abort()}catch(_){reject(rollbackRestoreWrites(change,e));}};
+   try{
+     const store=tx.objectStore('reports');
+     let last=store.clear();
+     for(const report of reports)last=store.put(report);
+     // The clear and every replacement are in the same transaction. If a
+     // localStorage write fails here, abort the transaction before it commits.
+     last.onsuccess=()=>{try{applyRestoreWrites(change)}catch(e){abort(e);}};
+   }catch(e){abort(e);}
+ });
+}
+async function restoreAllWorkspaces(file){
+ if(restoreInProgress)throw Error('別の復元が進行中です。');
+ restoreInProgress=true;
+ try{
+   const plan=readRestorePlan(JSON.parse(await file.text()));
+   const message=plan.legacy?
+     '旧形式のバックアップを現在の年度・学年に復元しますか？（現在のデータは置き換え）':
+     'バックアップに含まれる年度・学年の成績と、保存済み成績表を置き換えます。続行しますか？';
+   if(!confirm(message))return;
+   const change=prepareRestoreWrites(plan);
+   if(plan.legacy){
+     try{applyRestoreWrites(change)}catch(e){throw rollbackRestoreWrites(change,e);}
+   }else await restoreArchiveAndWorkspaces(plan.reports,change);
+   activeWorkspace=plan.target;
+   if(!load())return;
+   selected.clear();currentStudent=null;reportIndex=0;archiveCurrentId=null;savedReportsView=[];
+   if(typeof resetFolderView==='function')resetFolderView();
+ }finally{restoreInProgress=false;}
+ goto('home');toast('バックアップを復元しました。');
 }
 // Replace the old backup file-change listener by swapping the DOM input node.
 const oldBackup=$('#backupInput');if(oldBackup){const fresh=oldBackup.cloneNode(true);oldBackup.replaceWith(fresh);fresh.addEventListener('change',async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{await restoreAllWorkspaces(file)}catch(err){toast('復元に失敗しました：'+err.message,'error')}})}
 const oldClear=clearAll;
-clearAll=function(){if(!confirm(`${activeWorkspace.replace(':','年度・')} の成績データだけを削除します。保存済みの成績表は残ります。続行しますか？`))return;if(prompt('削除する場合は「削除」と入力してください。')!=='削除')return;copyStateIntoCurrent(DEFAULT_DATA());selected.clear();save();goto('home');toast('現在の年度・学年の成績を削除しました。')};
+clearAll=function(){
+ if(loadedWorkspace!==activeWorkspace||restoreInProgress){toast('現在の保存データを安全に確認できないため、削除しません。','error');return;}
+ if(!confirm(`${labelWorkspace(activeWorkspace)} の成績データだけを削除します。保存済みの成績表は残ります。続行しますか？`))return;
+ if(prompt('削除する場合は「削除」と入力してください。')!=='削除')return;
+ const before={...state};
+ copyStateIntoCurrent(DEFAULT_DATA());
+ if(!save()){copyStateIntoCurrent(before);return;}
+ selected.clear();goto('home');toast('現在の年度・学年の成績を削除しました。');
+};
 // Route each imported Excel file to the grade/year detected from its own metadata.
 // The current workspace is only a view filter; it is not an import restriction.
 const originalBatchPreview = renderBatchImport;
