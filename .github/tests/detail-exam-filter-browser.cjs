@@ -22,7 +22,9 @@ const server=http.createServer(async(req,res)=>{
   p.setDefaultTimeout(9000);p.on('pageerror',e=>{errors.push(String(e)); console.error(e.stack);});
   const url='http://127.0.0.1:'+server.address().port+'/';
   const go=r=>p.locator('nav [data-route="'+r+'"]').click();
-  await p.goto(url);await go('exams');
+  await p.goto(url);await go('students');
+  assert.equal(await p.locator('#studentExamSeries').isDisabled(),true);
+  await go('exams');
   const files=['range-1.xlsx','range-3.xlsx','range-4.xlsx','range-other.xlsx','three-1.xlsx','three-2-no-total.xlsx','three-3-generic-total.xlsx','five-1.xlsx','five-2.xlsx','elementary.xlsx'];
   await p.locator('#excelInput').setInputFiles(files.map(f=>path.join(folder,f)));
   for(const i of [4,5,6]){
@@ -33,6 +35,58 @@ const server=http.createServer(async(req,res)=>{
   await p.locator('#batchCommit').waitFor({state:'hidden'});
   const stored=()=>p.evaluate(()=>localStorage.getItem(storageKey('2026:中2')));
   const old=await stored();
+  // Roster scope is independent of display order and uses one concrete exam ID.
+  await go('students');
+  const series=p.locator('#studentExamSeries'),round=p.locator('#studentExamRound'),sort=p.locator('#studentSort');
+  const roster=p.locator('table.data-table tbody tr');
+  const row=name=>roster.filter({hasText:name});
+  const total=name=>row(name).locator('td').nth(5).innerText();
+  const difference=name=>row(name).locator('td').nth(6).innerText();
+  assert.match(await round.locator('option:checked').innerText(),/第4回/);
+  assert.equal(await total('テスト用 生徒A'),'未受験');
+  assert.equal(await total('架空 受験D'),'56.0');
+  assert.equal(await difference('架空 受験D'),'—');
+  await series.selectOption({label:'検証用の同一模試（3教科）'});
+  assert.match(await round.locator('option:checked').innerText(),/第3回/);
+  assert.equal(await total('テスト用 生徒A'),'50.0');
+  assert.equal(await difference('テスト用 生徒A'),'—'); // Round 2 has no aggregate; don't skip to 1.
+  const fixed=await round.inputValue();
+  await sort.selectOption('score-desc');
+  assert.match(await roster.first().innerText(),/生徒B.*51\.0/);
+  await sort.selectOption('score-asc');
+  assert.match(await roster.first().innerText(),/生徒A.*50\.0/);
+  await sort.selectOption('name');
+  assert.equal(await round.inputValue(),fixed);
+  assert.equal(await total('テスト用 生徒B'),'51.0');
+  await round.selectOption({label:await round.locator('option').filter({hasText:'第2回'}).innerText()});
+  assert.equal(await total('テスト用 生徒B'),'総合偏差値なし');
+  await series.selectOption({label:'検証用の同一模試（5教科）'});
+  assert.equal(await total('テスト用 生徒A'),'62.0');
+  assert.equal(await difference('テスト用 生徒A'),'-3.0');
+  await p.locator('#studentSearch').fill('生徒A');
+  assert.equal(await roster.count(),1);
+  await p.locator('#studentSearch').fill('');
+  await p.locator('#studentClassFilter').selectOption('?');
+  assert.equal(await total('テスト用 生徒A'),'62.0');
+  await p.locator('#studentClassFilter').selectOption('');
+  const middle=await round.inputValue();
+  await p.locator('#studentGradeFilter').selectOption('小5');
+  // Simulate a second valid aggregate group in the same elementary test without saving.
+  await p.evaluate(()=>{
+    const b=state.students.find(s=>s.name.endsWith('生徒B'));
+    const score=state.scores.find(s=>s.studentId===b.id);
+    score.sc=score.so=null;score.total=score.two;render();
+  });
+  await p.locator('#studentExamSize').selectOption('2');
+  assert.equal(await total('テスト用 生徒A'),'教科数が異なる');
+  assert.equal(await total('テスト用 生徒B'),'61.0');
+  await p.locator('#studentExamSize').selectOption('4');
+  assert.equal(await total('テスト用 生徒A'),'60.0');
+  assert.equal(await total('テスト用 生徒B'),'教科数が異なる');
+  await p.locator('#studentGradeFilter').selectOption('中2');
+  assert.equal(await round.inputValue(),middle);
+  assert.equal(await stored(),old);
+
   const person=async name=>{
     await go('students');
     await p.locator('tr').filter({hasText:name}).getByRole('button',{name:'成績を見る',exact:true}).click();
@@ -91,7 +145,13 @@ const server=http.createServer(async(req,res)=>{
   await p.locator('#studentGradeFilter').selectOption('中2');
   await person('テスト用 生徒B');
   assert.equal(await select.getAttribute('title'),'検証用の同一模試（3教科）');
+  await p.evaluate(async()=>{await navigator.serviceWorker.register('./sw.js');await navigator.serviceWorker.ready;});
+  await p.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+  await ctx.setOffline(true);
+  await p.reload();await go('students');
+  assert.match(await round.locator('option:checked').innerText(),/第4回/);
+  assert.equal(await total('架空 受験D'),'56.0');
   assert.deepEqual(errors,[]);
-  console.log('Student detail: latest attended, same selection across students, three/five separated, chart gap, per-series tables, elementary and report independence verified.');
+  console.log('Roster: fixed series/round, ordering, missing scores, class/grade, elementary subject counts and offline shell verified. Student detail and report scope remain independent.');
  }finally{await browser?.close();server.close();await fs.rm(folder,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

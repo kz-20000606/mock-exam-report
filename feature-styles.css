@@ -446,3 +446,6 @@
 @media(max-width:750px){.analysis-filter-panel .analysis-controls{grid-template-columns:minmax(0,1fr)}}
 .archive-person-panel .class-filter{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
 .archive-person-panel .class-filter select{min-width:0;width:auto;max-width:60%}
+
+.roster-exam-controls{margin:-3px 0 10px}
+.roster-exam-controls select{min-width:0;max-width:min(310px,62vw);text-overflow:ellipsis}
