@@ -439,3 +439,10 @@
 
 .class-filter select.field{width:100%;min-width:108px;max-width:200px;text-overflow:ellipsis}
 .report-layout .class-filter{align-self:flex-start;margin:0 0 5px}
+
+/* Analysis and saved reports: the same class control as the roster. */
+.analysis-filter-panel .analysis-controls{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr)}
+@media(max-width:1000px){.analysis-filter-panel .analysis-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:750px){.analysis-filter-panel .analysis-controls{grid-template-columns:minmax(0,1fr)}}
+.archive-person-panel .class-filter{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+.archive-person-panel .class-filter select{min-width:0;width:auto;max-width:60%}

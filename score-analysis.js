@@ -147,7 +147,9 @@
     ensureSelected();
     const selectedGroup=groups().find(([key])=>key===series);
     if(!selectedGroup)return [];
-    return state.students.map(stu=>analyzeSeries(stu,subject,selectedGroup[1],selectedGroup[0]));
+    const choice=analysisClassChoice(),labels=choice?latestStudentClasses():null;
+    return state.students.filter(stu=>matchesClass(choice,labels?.get(stu.id)))
+      .map(stu=>analyzeSeries(stu,subject,selectedGroup[1],selectedGroup[0]));
   }
   function priority(row){
     if(row.flags.includes('rapidDown'))return 0;
@@ -275,7 +277,7 @@
   }
   function view(){
     ensureSelected();
-    const rows=entries(),matches=filtered(rows);
+    const rows=entries(),matches=filtered(rows),analysisLabels=latestStudentClasses();
     if(!matches.some(r=>r.student.id===selectedId))selectedId=matches[0]?.student.id||null;
     const chosen=matches.find(r=>r.student.id===selectedId);
     const [year,grade]=activeWorkspace.split(':');
@@ -302,7 +304,7 @@
     return '<div class="analysis-view">'+
       '<section class="analysis-filter-panel"><div class="analysis-panel-title"><span class="analysis-section-number">1</span><div><strong>分析条件</strong><p>'+escapeHTML(year)+'年度・'+escapeHTML(grade)+'の登録済み模試から分析します。</p></div></div>'+
       '<div class="analysis-controls"><label>分析科目<select id="analysisSubject" class="field">'+compatibleFields().map(([k,l])=>opt(k,l,subject)).join('')+'</select></label>'+
-      '<label>模試シリーズ<select id="analysisSeries" class="field">'+(groups().length?groups().map(([k])=>opt(k,showNameOf(k),series)).join(''):opt('','模試が未登録',''))+'</select></label></div>'+
+      '<label>模試シリーズ<select id="analysisSeries" class="field">'+(groups().length?groups().map(([k])=>opt(k,showNameOf(k),series)).join(''):opt('','模試が未登録',''))+'</select></label>'+renderClassSelect('analysisClassFilter',analysisClassChoice(),state.students.map(s=>analysisLabels.get(s.id)),'クラス（直近）')+'</div>'+
       thresholdControls()+'</section>'+
       '<section class="analysis-classification-panel"><div class="analysis-panel-title"><span class="analysis-section-number">2</span><div><strong>成績変化の分類</strong><p>分類を選ぶと、該当する生徒の一覧が切り替わります。</p></div></div>'+
       '<div class="analysis-mode-grid">'+modeButtons+'</div>'+subButtons+'</section>'+
@@ -339,6 +341,7 @@
     if(next)next.disabled=list.indexOf(row)===list.length-1;
   }
   function bind(){
+    bindWorkspaceClassChoice('analysisClassFilter',analysisClassFilters,()=>{selectedId=null;render()});
     const thresholdPanel=document.getElementById('analysisThresholdPanel');
     if(thresholdPanel)thresholdPanel.addEventListener('toggle',()=>{settingsOpen=thresholdPanel.open;});
     document.querySelectorAll('[data-threshold]').forEach(input=>{

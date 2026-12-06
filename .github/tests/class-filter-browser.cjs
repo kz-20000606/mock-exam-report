@@ -84,6 +84,70 @@ const server=http.createServer(async(req,res)=>{
   assert.deepEqual(await p.evaluate(()=>reportSelection().map(s=>s.name)),['テスト用 生徒B']);
   const archived=await p.evaluate(()=>archiveAll());
   assert.deepEqual(archived[0],archiveBefore);
+  // Analysis class choice is scoped to its workspace and doesn't change report targeting.
+  const scoresBeforeAnalysis=await persisted();
+  await go('analysis');
+  const analysisRoster=p.locator('[data-analysis-student]');
+  const analysisCount=p.locator('[data-analysis-mode="all"] .analysis-mode-count');
+  assert.equal(await analysisRoster.count(),2);
+  assert.match(await analysisCount.innerText(),/^2/);
+  await p.locator('#analysisClassFilter').selectOption('=B');
+  assert.equal(await analysisRoster.count(),1);
+  assert.match(await analysisRoster.innerText(),/生徒A/);
+  assert.match(await analysisCount.innerText(),/^1/);
+  assert.equal(await p.locator('#analysisNext').isDisabled(),true);
+  assert.deepEqual(await persisted(),scoresBeforeAnalysis);
+  await go('report');
+  assert.equal(await p.locator('#reportClassFilter').inputValue(),'=A');
+
+  // Legacy saved set without class metadata uses current class by ID, not by name.
+  await p.evaluate(async()=>{
+    const source=(await archiveAll())[0];
+    const student=source.papers[0];
+    await archivePutMany([{id:'demo-old-paper',studentId:'no-longer-registered',workspace:source.workspace,
+      createdAt:source.createdAt,name:student.name,html:student.html}]);
+    window.print=()=>{};
+  });
+  const snapshotsBefore=await p.evaluate(()=>archiveAll());
+  await go('archive');
+  const archiveRows=p.locator('#folderListing tbody tr:has([data-open-folder])');
+  await archiveRows.nth(1).waitFor();
+  await p.locator('#archiveListClass').selectOption('?');
+  assert.equal(await archiveRows.count(),1);
+  await p.locator('#archiveListClass').selectOption('=B');
+  assert.equal(await archiveRows.count(),1);
+  assert.match(await archiveRows.innerText(),/1 \/ 2名/);
+  await archiveRows.locator('[data-print-folder]').click();
+  assert.equal(await p.locator('#printRoot .report-paper').count(),1);
+  assert.match(await p.locator('#printRoot').innerText(),/生徒A/);
+  const listPdf=p.waitForEvent('download');
+  await archiveRows.locator('[data-direct-pdf]').click();
+  assert.match((await fs.readFile(await (await listPdf).path())).toString('latin1'),/\/Count 1\b/);
+  await archiveRows.locator('[data-open-folder]').last().click();
+  assert.equal(await p.locator('#archiveBrowserClass').inputValue(),'=B');
+  assert.match(await p.locator('#archiveActiveName').innerText(),/生徒A/);
+  assert.equal(await p.locator('[data-archive-paper]').count(),1);
+  await p.locator('#archiveFilterInput').fill('生徒B');
+  assert.equal(await p.locator('#printCurrentFolderPerson').isDisabled(),true);
+  assert.equal(await p.locator('#directPdfPerson').count(),0);
+  await p.locator('#archiveFilterInput').fill('');
+  await p.locator('#archiveBulkMode').click();
+  await p.locator('#folderSelectAll').click();
+  assert.equal(await p.locator('.folder-person-check:checked').count(),1);
+  const bulkPdf=p.waitForEvent('download');
+  await p.locator('#directPdfSelected').click();
+  assert.match((await fs.readFile(await (await bulkPdf).path())).toString('latin1'),/\/Count 1\b/);
+  await p.locator('#archiveFolderClass').selectOption('=A');
+  assert.equal(await p.locator('.folder-person-check:checked').count(),0);
+  await p.locator('#folderPrintAll').click();
+  assert.equal(await p.locator('#printRoot .report-paper').count(),1);
+  assert.match(await p.locator('#printRoot').innerText(),/生徒B/);
+  await p.locator('#archiveBrowseMode').click();
+  await p.locator('#archiveBrowserClass').selectOption('');
+  assert.equal(await p.locator('[data-archive-paper]').count(),2);
+  assert.deepEqual(await p.evaluate(()=>archiveAll()),snapshotsBefore);
+  assert.deepEqual(await persisted(),scoresBeforeAnalysis);
+
   await go('students');await p.locator('#studentGradeFilter').selectOption('小5');
   await p.locator('#studentClassFilter').selectOption('=青');
   assert.match(await students.innerText(),/生徒A.*青/);
@@ -98,8 +162,18 @@ const server=http.createServer(async(req,res)=>{
   await p2.locator('nav [data-route="students"]').click();
   await p2.locator('#studentGradeFilter').selectOption('中2');
   assert.deepEqual(await p2.evaluate(()=>[...latestStudentClasses().values()].sort()),['A','B']);
+  // The v54 shell must include the versioned analysis/archive assets offline.
+  await p2.evaluate(async()=>{await navigator.serviceWorker.register('./sw.js');await navigator.serviceWorker.ready;});
+  await p2.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+  await other.setOffline(true);
+  await p2.reload();
+  await p2.locator('nav [data-route="analysis"]').click();
+  await p2.locator('#analysisClassFilter').selectOption('=B');
+  assert.match(await p2.locator('[data-analysis-student]').innerText(),/生徒A/);
+  await p2.locator('nav [data-route="archive"]').click();
+  await p2.locator('#archiveListClass option[value="=B"]').waitFor({state:'attached'});
   await other.close();
   assert.deepEqual(errors,[]);
-  console.log('Class: legacy supplement, failed match rollback, cancellation, latest known class, roster/report/PDF, elementary, immutable archive and backup round trip verified.');
+  console.log('Class: legacy supplement, failed match rollback, cancellation, latest known class, roster/report, class-scoped analysis/archive/print/PDF, immutable snapshots, backup and offline shell verified.');
  }finally{await browser?.close();server.close();await fs.rm(folder,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

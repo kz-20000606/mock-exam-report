@@ -287,8 +287,8 @@
     const id=print.dataset.printFolder;
     if(print.parentElement.querySelector('[data-direct-pdf]'))return;
     const b=document.createElement('button');b.type='button';b.className='btn small';
-    b.dataset.directPdf='1';b.textContent='PDFをダウンロード';
-    b.onclick=()=>{const f=savedReportsView.find(x=>x.id===id);if(f)download(f.papers.map(p=>p.html),archiveName(f,f.papers),'archive');};
+    b.dataset.directPdf='1';b.textContent=archiveClassChoice()?'絞り込み対象のPDF':'PDFをダウンロード';
+    b.onclick=()=>{const f=savedReportsView.find(x=>x.id===id);if(f){const papers=archiveClassPapers(f);download(papers.map(p=>p.html),archiveName(f,papers),'archive');}};
     print.insertAdjacentElement('beforebegin',b);
    });
    const host=document.getElementById('folderListing')||document.getElementById('appView');
@@ -298,17 +298,18 @@
    }
    update();return;
   }
-  const person=currentPaper(folder);
+  const person=currentPaper(folder),visible=archiveClassPapers(folder);
   if(person){
    button(document.getElementById('printCurrentFolderPerson'),'directPdfPerson','PDFをダウンロード',()=>download([person.html],archiveName(folder,[person]),'archive'),'archive');
   }else{
    button(document.getElementById('folderPrintSelected'),'directPdfSelected','選択した生徒をPDF保存',()=>{
-    const papers=folder.papers.filter(p=>reportFolderChecked.has(p.id));
+    const papers=visible.filter(p=>reportFolderChecked.has(p.id));
     download(papers.map(p=>p.html),archiveName(folder,papers),'archive');
    },'archive');
-   button(document.getElementById('folderPrintAll'),'directPdfAll','全員分をPDF保存',()=>download(folder.papers.map(p=>p.html),archiveName(folder,folder.papers),'archive'),'archive');
+   button(document.getElementById('folderPrintAll'),'directPdfAll',archiveClassChoice()?'絞り込み対象をPDF保存':'全員分をPDF保存',()=>download(visible.map(p=>p.html),archiveName(folder,visible),'archive'),'archive');
    const b=document.getElementById('directPdfSelected');
-   if(b)b.dataset.noSelection=folder.papers.some(p=>reportFolderChecked.has(p.id))?'0':'1';
+   if(b)b.dataset.noSelection=visible.some(p=>reportFolderChecked.has(p.id))?'0':'1';
+   const all=document.getElementById('directPdfAll');if(all)all.dataset.noSelection=visible.length?'0':'1';
   }
   update();
  }
