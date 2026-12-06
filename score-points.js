@@ -142,7 +142,7 @@
    const fields=elementary?choices.filter(([k])=>rows.some(r=>r.score?.[k]!=null||r.score?.points?.[k]!=null)):choices;
    const main=order==='name'?[['name','模試'],['date','実施日']]:[['date','実施日'],['name','模試']];
    const columnCount=fields.length*2;
-   const fixedFirst=9,fixedSecond=30,remaining=61;
+   const [fixedFirst,fixedSecond]=order==='name'?[26,13]:[9,30],remaining=61;
    const unit=remaining/Math.max(1,columnCount);
    const cols='<colgroup><col style="width:'+fixedFirst+'%"><col style="width:'+fixedSecond+'%">'+fields.map(()=>'<col style="width:'+unit+'%"><col style="width:'+unit+'%">').join('')+'</colgroup>';
    const headers='<thead><tr>'+main.map(([,label])=>'<th class="score-fixed-heading" rowspan="2">'+label+'</th>').join('')+
@@ -216,13 +216,57 @@
    const rows=scoresOf(student.id,reportExamIds());
    return updateHeading(replaceTable(html,'paper-table',pairedTable(rows,isElementaryGrade(student.grade),'paper-table')));
  };
- const oldRenderDetail=renderDetail;
- renderDetail=function(){
-   const html=oldRenderDetail();
-   const stu=state.students.find(s=>s.id===currentStudent);
-   if(!stu)return html;
+ // Read-only detail preferences. Keep the series while navigating within one grade/year.
+ const detailSeriesChoices=new Map();
+ const detailAxisLabel=({exam})=>{
+   const {round}=reportExamLabel(exam);
+   return round===null?(exam.date?.slice(5).replace('-','/')||'回数なし'):'第'+round+'回';
+ };
+ function studentDetailFilter(stu){
+   const choices=reportExamChoices();
    const rows=scoresOf(stu.id);
-   return updateHeading(replaceTable(html,'data-table',pairedTable(rows,isElementaryGrade(stu.grade),'data-table','name')));
+   const bySeries=new Map();
+   for(const row of rows){
+     const key=reportExamTitleOf(row.exam);
+     if(!bySeries.has(key))bySeries.set(key,[]);
+     bySeries.get(key).push(row);
+   }
+   let selectedSeries=detailSeriesChoices.get(activeWorkspace);
+   if(selectedSeries===undefined||(selectedSeries!==''&&!bySeries.has(selectedSeries))){
+     const latest=rows.findLast(r=>r.score);
+     selectedSeries=latest?reportExamTitleOf(latest.exam):'';
+     if(latest)detailSeriesChoices.set(activeWorkspace,selectedSeries);
+     else detailSeriesChoices.delete(activeWorkspace);
+   }
+   return {choices,bySeries,selectedSeries};
+ }
+ function studentDetailTable(rows,elementary){
+   return '<div class="table-wrap">'+pairedTable(rows,elementary,'data-table','name')+'</div>';
+ }
+ studentExamDetailMarkup=function(stu){
+   const {choices,bySeries,selectedSeries}=studentDetailFilter(stu);
+   const options=choices.map(([key,name])=>'<option value="'+escapeHTML(key)+'" '+(selectedSeries===key?'selected':'')+'>'+escapeHTML(name)+'</option>').join('');
+   const selectedName=choices.find(([key])=>key===selectedSeries)?.[1]||'すべての模試';
+   const elementary=isElementaryGrade(stu.grade);
+   const rows=bySeries.get(selectedSeries)||[];
+   const hasScores=rows.some(row=>row.score);
+   const sum=hasScores?totalSummary(rows):null;
+   const summaryMarkup=`<div class="summary-grid detail-exam-summary"><div class="metric"><span class="caption">生徒名</span><strong>${escapeHTML(stu.name)}</strong></div>${
+     sum?`<div class="metric"><span class="caption">最新総合偏差値${!elementary&&sum.label?'（'+sum.label+'）':''}</span><strong>${fmt(sum.last)}</strong></div><div class="metric"><span class="caption">前回差（同じ模試）</span><strong>${delta(sum.difference)}</strong></div>`:''
+   }</div>`;
+   const picker=`<div class="detail-exam-picker"><label for="detailExamSeries">模試名</label><select class="field" id="detailExamSeries" title="${escapeHTML(selectedName)}" ${choices.length?'':'disabled'}><option value="">すべての模試</option>${options}</select>${
+     !selectedSeries&&choices.length?'<p class="muted tiny">模試ごとに成績を表示しています。推移グラフを見るには模試名を選んでください。</p>':''
+   }</div>`;
+   if(!selectedSeries){
+     const groups=choices.filter(([key])=>bySeries.get(key)?.some(row=>row.score));
+     const groupsHtml=groups.map(([key,name])=>`<div class="detail-exam-group"><h3>${escapeHTML(name)}</h3>${studentDetailTable(bySeries.get(key),elementary)}</div>`).join('');
+     return picker+summaryMarkup+section('成績一覧（偏差値・得点）',groupsHtml||'<div class="empty">登録されている成績がありません。</div>');
+   }
+   if(!hasScores)return picker+summaryMarkup+section('成績一覧（偏差値・得点）','<div class="empty" role="status">この生徒には、選んだ模試の成績がありません。</div>');
+   const chart=elementary?elementaryChartFromRows:middleChartFromRows;
+   return picker+summaryMarkup+
+     section('偏差値の推移','<div class="chart-pair">'+chart(rows,'subjects',detailAxisLabel)+chart(rows,'total',detailAxisLabel)+'</div>')+
+     section('成績一覧（偏差値・得点）',studentDetailTable(rows,elementary));
  };
  // Non-destructive raw-score backfill for files previously imported without points.
  // Require a unique exam match and consistent student deviation scores.
@@ -346,6 +390,12 @@
  const beforePointNoticeRender=render;
  render=function(){
    const result=beforePointNoticeRender();
+   const picker=route==='detail'?$('#detailExamSeries'):null;
+   if(picker)picker.onchange=()=>{
+     detailSeriesChoices.set(activeWorkspace,picker.value);
+     render();
+     $('#detailExamSeries')?.focus();
+   };
    addPointsRecoveryHint();
    return result;
  };

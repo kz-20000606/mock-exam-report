@@ -32,3 +32,4 @@ jobs:
           node .github/tests/data-safety-browser.cjs
           node .github/tests/middle-three-browser.cjs
           node .github/tests/report-selection-browser.cjs
+          node .github/tests/detail-exam-filter-browser.cjs

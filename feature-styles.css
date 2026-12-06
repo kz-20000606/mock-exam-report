@@ -427,3 +427,12 @@
 .analysis-regression-caption i{display:inline-block;width:18px;height:0;border-top:2px dashed #d18a38;vertical-align:middle;margin-right:5px}
 .analysis-regression-status{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:11px 12px;border:1px solid #dfe7ee;border-radius:5px;margin:0 0 12px;font-size:12px}
 .analysis-regression-status span{font-variant-numeric:tabular-nums;color:#455d71}
+
+/* Person detail: same selector styling as the report settings. */
+.detail-exam-picker{display:grid;grid-template-columns:max-content minmax(0,360px);gap:5px 10px;align-items:center;margin:0 0 14px}
+.detail-exam-picker label{font-size:12px;font-weight:700}
+.detail-exam-picker select{width:100%;min-width:0;text-overflow:ellipsis}
+.detail-exam-picker p{grid-column:2;margin:0}
+.detail-exam-summary .metric strong{overflow-wrap:anywhere}
+.detail-exam-group + .detail-exam-group{margin-top:16px}
+.detail-exam-group h3{font-size:13px;margin:0 0 7px;color:var(--blue)}
