@@ -1,6 +1,6 @@
 /* Only public app shell assets are cached; no Excel files, reports, or student data. */
-const SHELL_CACHE='mock-exam-shell-v52';
-const SHELL=['./','./index.html','./styles.css?v=43','./feature-styles.css?v=52','./app.js?v=52','./features.js?v=50','./report-folders.js','./workspace-navigation.js?v=48','./navigation-history.js?v=48','./exam-name-editor.js?v=20','./report-exam-selection.js?v=51','./report-save-feedback.js?v=21','./elementary-support.js?v=52','./direct-pdf-download.js?v=38','./score-points.js?v=52','./archive-browser.js?v=38','./score-analysis.js?v=49','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png'];
+const SHELL_CACHE='mock-exam-shell-v53';
+const SHELL=['./','./index.html','./styles.css?v=43','./feature-styles.css?v=53','./app.js?v=53','./features.js?v=53','./report-folders.js','./workspace-navigation.js?v=48','./navigation-history.js?v=48','./exam-name-editor.js?v=20','./report-exam-selection.js?v=51','./report-save-feedback.js?v=21','./elementary-support.js?v=52','./direct-pdf-download.js?v=38','./score-points.js?v=52','./archive-browser.js?v=38','./score-analysis.js?v=49','./class-filter.js?v=53','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(SHELL_CACHE).then(cache=>cache.addAll(SHELL)));self.skipWaiting()});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('mock-exam-shell-')&&key!==SHELL_CACHE).map(key=>caches.delete(key)))));self.clients.claim()});
 self.addEventListener('fetch',event=>{
