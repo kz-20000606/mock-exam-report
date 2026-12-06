@@ -103,11 +103,13 @@ function elementaryTableColumns(rows){
 const previousChartMarkup=chartMarkup;
 chartMarkup=function(student,mode,reportFiltered=false){
   if(!isElementaryGrade(student.grade))return previousChartMarkup(student,mode,reportFiltered);
-  const rows=scoresOf(student.id,reportFiltered?reportExamIds():null);
+  return elementaryChartFromRows(scoresOf(student.id,reportFiltered?reportExamIds():null),mode);
+};
+function elementaryChartFromRows(rows,mode,axisLabel){
   const possible=mode==='total'?ELEMENTARY_FIELDS.slice(4):ELEMENTARY_FIELDS.slice(0,4);
   const series=possible.filter(([k])=>rows.some(r=>r.score?.[k]!=null));
-  return '<div class="chart-box"><h3>'+(mode==='total'?'2教科・3教科・総合偏差値の推移':'教科別偏差値の推移')+'</h3>'+svgChart(rows,series)+'</div>';
-};
+  return '<div class="chart-box"><h3>'+(mode==='total'?'2教科・3教科・総合偏差値の推移':'教科別偏差値の推移')+'</h3>'+svgChart(rows,series,axisLabel)+'</div>';
+}
 function elementaryTable(rows,cssClass){
   const cols=elementaryTableColumns(rows);
   return '<table class="'+cssClass+'"><thead><tr><th>実施日</th><th>模試</th>'+cols.map(x=>'<th>'+x[1]+'</th>').join('')+'</tr></thead><tbody>'+
@@ -129,15 +131,4 @@ paperMarkup=function(student){
     '<div><strong style="font-size:11px;display:block;margin-bottom:5px">偏差値一覧</strong>'+elementaryTable(rows,'paper-table')+'</div>'+
     (state.settings.commentMode?'<div class="paper-comment"><strong>講師コメント</strong><div style="margin-top:3px">'+(escapeHTML(comment)||'　')+'</div></div>':'')+
     '<div class="footer-note">※ 総合偏差値は受験科目数に応じてExcelの2教科・3/4教科・総合を使用しています。未受験回はグラフの線をつなぎません。</div></article>';
-};
-const previousRenderDetail=renderDetail;
-renderDetail=function(){
-  const stu=state.students.find(s=>s.id===currentStudent);
-  if(!stu||!isElementaryGrade(stu.grade))return previousRenderDetail();
-  const sum=summary(stu),rows=scoresOf(stu.id);
-  return '<div class="controls spread" style="margin-bottom:16px"><button class="btn" data-go="students">← 生徒一覧に戻る</button><button class="btn primary" data-detailreport="'+escapeHTML(stu.id)+'">この生徒の成績表を作成</button></div>'+
-    '<div class="summary-grid"><div class="metric"><span class="caption">生徒名</span><strong>'+escapeHTML(stu.name)+'</strong></div><div class="metric"><span class="caption">最新総合偏差値</span><strong>'+fmt(sum.last)+'</strong></div><div class="metric"><span class="caption">前回差</span><strong>'+delta(sum.difference)+'</strong></div></div>'+
-    section('全期間の偏差値推移','<div class="chart-pair">'+chartMarkup(stu,'subjects')+chartMarkup(stu,'total')+'</div>')+
-    section('偏差値一覧','<div class="table-wrap">'+elementaryTable(rows,'data-table')+'</div>')+
-    section('講師コメント','<div class="form-group"><label for="commentEditor">成績表に掲載するコメント</label><textarea class="field" id="commentEditor" placeholder="コメントを入力すると自動保存されます。">'+escapeHTML(state.comments[stu.id]||'')+'</textarea></div><span class="sheet-status">内容はブラウザ内に保存されます。</span>');
 };
