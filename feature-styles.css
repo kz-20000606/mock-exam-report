@@ -436,3 +436,6 @@
 .detail-exam-summary .metric strong{overflow-wrap:anywhere}
 .detail-exam-group + .detail-exam-group{margin-top:16px}
 .detail-exam-group h3{font-size:13px;margin:0 0 7px;color:var(--blue)}
+
+.class-filter select.field{width:100%;min-width:108px;max-width:200px;text-overflow:ellipsis}
+.report-layout .class-filter{align-self:flex-start;margin:0 0 5px}

@@ -185,7 +185,7 @@ async function archiveAll(){const db=await openReportDB();return new Promise((re
 async function archivePutMany(items){if(restoreInProgress)throw Error('バックアップの復元中です。');if(!items.length)return;const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');for(const r of items)tx.objectStore('reports').put(r);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
 async function archiveRemove(id){if(restoreInProgress)throw Error('バックアップの復元中です。');const db=await openReportDB();return new Promise((resolve,reject)=>{const tx=db.transaction('reports','readwrite');tx.objectStore('reports').delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
 function reportStudentCandidates(){
- return state.students.filter(s=>!selected.size||selected.has(s.id)).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+ return classEligibleStudents().filter(s=>!selected.size||selected.has(s.id)).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
 }
 function reportSelection(candidates=reportStudentCandidates()){
  const examIds=reportExamIds();
@@ -391,7 +391,7 @@ commitBatchImport=function(){
         if(matches.length>1)throw Error(`${d.file.name}：同姓同名の生徒を一意に照合できません（${p.name}）。`);
         let student=matches[0];
         if(!student){student={id:makeId(),name:p.name,grade};bundle.students.push(student);newCount++}
-        bundle.scores.push({studentId:student.id,examId:exam.id,...p.scores});
+        bundle.scores.push({studentId:student.id,examId:exam.id,...p.scores,...(p.classLabel?{classLabel:p.classLabel}:{})});
         scoreCount++;
       }
       destinations.set(id,(destinations.get(id)||0)+1);

@@ -18,7 +18,7 @@ def name_column(i):
     return name
 
 def save(filename,subjects,total,round_no,month,grade='中2',title='検証用の同一模試',
-         students=('テスト用 生徒A','テスト用 生徒B')):
+         students=('テスト用 生徒A','テスト用 生徒B'), classes=None, class_header='クラス'):
     rows=[
       ["模試名",f"{title} 第{round_no}回"],
       ["学年",grade],
@@ -26,12 +26,14 @@ def save(filename,subjects,total,round_no,month,grade='中2',title='検証用の
       ["氏名"] + [c for label in subjects for c in [label,None,None]],
       [None]+['得点','順位','偏差値']*len(subjects),
     ]
+    if classes is not None:
+        rows[3].append(class_header)
     for j,student in enumerate(students):
         vals=[]
         for k,label in enumerate(subjects):
             dev=total+j if label in ('3教科総合','総合','5教科総合','3・4教科','2教科') else 50+round_no+k+j
             vals.extend([70+k,2+j,dev])
-        rows.append([student]+vals)
+        rows.append([student]+vals+([classes[j]] if classes is not None else []))
     # Use standards-compliant minimal OOXML rather than any real student's spreadsheet.
     data=[]
     for i,row in enumerate(rows,1):
@@ -62,3 +64,10 @@ select_subjects=common+['理科','社会','5教科総合']
 for round_no,month,roster in [(1,5,['架空 受験A']), (3,7,['架空 受験B']), (4,8,['架空 受験D'])]:
     save(f'range-{round_no}.xlsx',select_subjects,56,round_no,month,title='範囲選択模試',students=roster)
 save('range-other.xlsx',select_subjects,61,1,6,title='別シリーズ模試',students=['架空 対象外C'])
+
+save('class-legacy.xlsx',select_subjects,64,1,5,title='クラス検証模試')
+save('class-legacy-source.xlsx',select_subjects,64,1,5,title='クラス検証模試',classes=['A','A'])
+save('class-wrong.xlsx',select_subjects,30,1,5,title='クラス検証模試',classes=['A','A'])
+save('class-latest.xlsx',select_subjects,63,2,6,title='クラス検証模試',classes=['Ｂ',''],class_header='所属クラス')
+save('class-later-blank.xlsx',select_subjects,68,3,7,title='クラス検証模試',classes=['',''],class_header='組')
+save('class-elementary.xlsx',['国語','算数','理科','社会','2教科','3・4教科','総合'],58,1,5,grade='小5',classes=['青','黄'],class_header='学級')
