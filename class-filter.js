@@ -2,6 +2,31 @@
 /* Class info is optional on a score record. Existing scores and storage keys are not migrated. */
 const classFilters=new Map();
 const activeClassFilter=()=>classFilters.get(activeWorkspace)||'';
+const analysisClassFilters=new Map(), archiveClassFilters=new Map();
+const analysisClassChoice=()=>analysisClassFilters.get(activeWorkspace)||'';
+const archiveClassChoice=()=>archiveClassFilters.get(activeWorkspace)||'';
+const matchesClass=(choice,label)=>!choice||(choice==='?'?!label:choice==='='+label);
+function bindWorkspaceClassChoice(id,choices,onchange){
+  const el=document.getElementById(id);
+  if(!el)return;
+  el.onchange=()=>{
+    choices.set(activeWorkspace,el.value);
+    onchange();
+    document.getElementById(id)?.focus();
+  };
+}
+function archiveClassPapers(folder,labels){
+  if(!folder)return [];
+  // Match original student IDs only, in the same year/grade. Never guess by name.
+  const choice=archiveClassChoice();
+  if(!choice)return folder.papers;
+  labels??=latestStudentClasses();
+  return folder.papers.filter(p=>matchesClass(choice,folder.workspace===activeWorkspace?labels.get(p.studentId):undefined));
+}
+function archiveClassMarkup(id,papers){
+  const labels=latestStudentClasses();
+  return renderClassSelect(id,archiveClassChoice(),papers.map(p=>labels.get(p.studentId)),'クラス（直近）');
+}
 function cleanClassLabel(value){
   if(typeof value!=='string'&&typeof value!=='number')return '';
   const label=String(value).normalize('NFKC').trim().replace(/\s+/g,' ');
@@ -44,18 +69,20 @@ function latestStudentClasses(){
   return new Map([...latest].flatMap(([id,{labels}])=>labels.size===1?[[id,[...labels][0]]]:[]));
 }
 function classFilterMarkup(id,labels=latestStudentClasses()){
-  const current=activeClassFilter();
-  const classes=[...new Set(state.students.map(s=>labels.get(s.id)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja',{numeric:true}));
-  return `<label class="student-inline-filter class-filter">クラス<select class="field" id="${id}">
+  return renderClassSelect(id,activeClassFilter(),state.students.map(s=>labels.get(s.id)));
+}
+function renderClassSelect(id,current,values,title='クラス'){
+  const classes=[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja',{numeric:true}));
+  return `<label class="student-inline-filter class-filter">${title}<select class="field" id="${id}">
     <option value="">すべて</option>
     ${classes.map(label=>`<option value="${escapeHTML('='+label)}" ${current==='='+label?'selected':''}>${escapeHTML(label)}</option>`).join('')}
     ${current.startsWith('=')&&!classes.includes(current.slice(1))?`<option value="${escapeHTML(current)}" selected>${escapeHTML(current.slice(1))}（該当なし）</option>`:''}
-    ${current==='?'||state.students.some(s=>!labels.has(s.id))?`<option value="?" ${current==='?'?'selected':''}>未確認</option>`:''}
+    ${current==='?'||values.some(label=>!label)?`<option value="?" ${current==='?'?'selected':''}>未確認</option>`:''}
   </select></label>`;
 }
 function classEligibleStudents(labels=latestStudentClasses()){
   const choice=activeClassFilter();
-  return state.students.filter(s=>!choice||choice==='?'&&!labels.has(s.id)||choice==='='+labels.get(s.id));
+  return state.students.filter(s=>matchesClass(choice,labels.get(s.id)));
 }
 function visibleStudentRoster(labels=latestStudentClasses()){
   return classEligibleStudents(labels).filter(s=>norm(s.name).includes(norm(searchText)));

@@ -94,22 +94,30 @@ printReports = function() {
   printPaperHTML(people.map(person => paperMarkup(person)), filenameFor(people));
 };
 
+function filteredArchiveFolders(){
+  const labels=latestStudentClasses(),q=norm(folderSearch);
+  return savedReportsView.filter(f=>{
+    const papers=archiveClassPapers(f,labels);
+    return (!archiveClassChoice()||papers.length>0)&&(norm(f.title).includes(q)||papers.some(p=>norm(p.name).includes(q)));
+  });
+}
 function folderListMarkup(folders) {
-  return `<div class="table-wrap folder-table-wrap"><table class="data-table folder-table"><thead><tr><th>成績表セット</th><th>作成日時</th><th class="numeric">人数</th><th>操作</th></tr></thead><tbody>${folders.map(f=>`<tr><td class="folder-title-cell"><button class="btn ghost" data-open-folder="${escapeHTML(f.id)}">▣ ${escapeHTML(f.title)}</button></td><td class="folder-date-cell">${escapeHTML(folderDate(f.createdAt))}</td><td class="numeric folder-count-cell">${f.papers.length}名</td><td class="folder-actions-cell"><div class="controls folder-actions"><button class="btn small" data-open-folder="${escapeHTML(f.id)}">開く</button><button class="btn small" data-rename-folder="${escapeHTML(f.id)}">名前を変更</button><button class="btn small" data-print-folder="${escapeHTML(f.id)}">全員印刷</button><button class="btn small danger" data-delete-folder="${escapeHTML(f.id)}">削除</button></div></td></tr>`).join('')||'<tr><td colspan="4">保存済みの成績表セットはありません。</td></tr>'}</tbody></table></div>`;
+  const labels=latestStudentClasses(),filtered=!!archiveClassChoice();
+  return `<div class="table-wrap folder-table-wrap"><table class="data-table folder-table"><thead><tr><th>成績表セット</th><th>作成日時</th><th class="numeric">人数</th><th>操作</th></tr></thead><tbody>${folders.map(f=>`<tr><td class="folder-title-cell"><button class="btn ghost" data-open-folder="${escapeHTML(f.id)}">▣ ${escapeHTML(f.title)}</button></td><td class="folder-date-cell">${escapeHTML(folderDate(f.createdAt))}</td><td class="numeric folder-count-cell">${filtered?archiveClassPapers(f,labels).length+' / ':''}${f.papers.length}名</td><td class="folder-actions-cell"><div class="controls folder-actions"><button class="btn small" data-open-folder="${escapeHTML(f.id)}">開く</button><button class="btn small" data-rename-folder="${escapeHTML(f.id)}">名前を変更</button><button class="btn small" data-print-folder="${escapeHTML(f.id)}">${filtered?'絞り込み対象を印刷':'全員印刷'}</button><button class="btn small danger" data-delete-folder="${escapeHTML(f.id)}">${filtered?'セット全体を削除':'削除'}</button></div></td></tr>`).join('')||'<tr><td colspan="4">'+(filtered?'このクラスに該当する成績表セットはありません。':'該当する保存済み成績表セットはありません。')+'</td></tr>'}</tbody></table></div>`;
 }
 archiveMarkup = function() {
-  const folders = savedReportsView.filter(f => norm(f.title).includes(norm(folderSearch)) || f.papers.some(p => norm(p.name).includes(norm(folderSearch))));
-  return `<div class="controls spread" style="margin-bottom:18px"><strong>保存済み成績表セット（${savedReportsView.length}件）</strong><span class="muted tiny">${escapeHTML(activeWorkspace.replace(':','年度・'))} ／ 作成時点の成績を保存</span></div>
-  <section class="section"><div class="section-body"><div class="controls" style="margin-bottom:14px"><input id="folderSearch" class="field search" placeholder="セット名・生徒名で検索" value="${escapeHTML(folderSearch)}"></div><div id="folderListing">${folderListMarkup(folders)}</div></div></section>
-  <p class="footer-note">セットを開くと生徒を複数選択して印刷できます。成績表の内容は作成時点で固定され、模試の追加後も変わりません。</p>`;
+  const folders = filteredArchiveFolders();
+  return `<div class="controls spread" style="margin-bottom:18px"><strong>保存済み成績表セット（<span id="archiveFolderCount">${folders.length}</span>件）</strong><span class="muted tiny">${escapeHTML(activeWorkspace.replace(':','年度・'))} ／ 作成時点の成績を保存</span></div>
+  <section class="section"><div class="section-body"><div class="controls" style="margin-bottom:14px"><input id="folderSearch" class="field search" placeholder="セット名・生徒名で検索" value="${escapeHTML(folderSearch)}">${archiveClassMarkup('archiveListClass',savedReportsView.flatMap(f=>f.papers))}</div><div id="folderListing">${folderListMarkup(folders)}</div></div></section>
+  <p class="footer-note">クラスは同じ年度・学年の直近の登録情報を参照します。クラス不明・照合できない生徒は「未確認」です。保存した成績表の内容は変わりません。</p>`;
 };
 function folderContentsMarkup(folder) {
-  const names = folder.papers;
+  const names = archiveClassPapers(folder),filtered=!!archiveClassChoice();
   const allSelected = names.length > 0 && names.every(p => reportFolderChecked.has(p.id));
-  return `<div class="controls spread" style="margin-bottom:15px"><button class="btn" id="backToFolders">← 成績表セット一覧に戻る</button><div><strong>▣ ${escapeHTML(folder.title)}</strong><p class="muted tiny" style="margin:4px 0 0">${names.length}名 ／ ${escapeHTML(folderDate(folder.createdAt))}</p></div></div>
-  <section class="section"><div class="section-head"><h2>保存した生徒の成績表</h2><div class="controls"><button class="btn small" id="folderSelectAll">全員選択</button><button class="btn small" id="folderSelectNone">選択解除</button></div></div><div class="section-body">
-  <div class="controls spread" style="margin-bottom:14px"><span class="muted tiny">${names.filter(p=>reportFolderChecked.has(p.id)).length}名選択中</span><div class="controls"><button class="btn primary" id="folderPrintSelected" ${!names.some(p=>reportFolderChecked.has(p.id))?'disabled':''}>選択した生徒を印刷</button><button class="btn" id="folderPrintAll">全員を一括印刷（${names.length}名）</button></div></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th><input type="checkbox" id="folderToggleAll" ${allSelected?'checked':''}></th><th>氏名</th><th>操作</th></tr></thead><tbody>${names.map(p=>`<tr><td><input type="checkbox" class="folder-person-check" data-paper-id="${escapeHTML(p.id)}" ${reportFolderChecked.has(p.id)?'checked':''}></td><td>${escapeHTML(p.name)}</td><td><div class="controls"><button class="btn small" data-view-folder-person="${escapeHTML(p.id)}">閲覧</button><button class="btn small" data-print-folder-person="${escapeHTML(p.id)}">個別印刷</button></div></td></tr>`).join('')}</tbody></table></div></div></section>`;
+  return `<div class="controls spread" style="margin-bottom:15px"><button class="btn" id="backToFolders">← 成績表セット一覧に戻る</button><div><strong>▣ ${escapeHTML(folder.title)}</strong><p class="muted tiny" style="margin:4px 0 0">${filtered?names.length+' / ':''}${folder.papers.length}名 ／ ${escapeHTML(folderDate(folder.createdAt))}</p></div></div>
+  <section class="section"><div class="section-head"><h2>保存した生徒の成績表</h2><div class="controls"><button class="btn small" id="folderSelectAll" ${names.length?'':'disabled'}>${filtered?'表示中の全員を選択':'全員選択'}</button><button class="btn small" id="folderSelectNone">選択解除</button></div></div><div class="section-body">
+  <div class="controls spread" style="margin-bottom:14px">${archiveClassMarkup('archiveFolderClass',folder.papers)}<span class="muted tiny">${names.filter(p=>reportFolderChecked.has(p.id)).length}名選択中</span><div class="controls"><button class="btn primary" id="folderPrintSelected" ${!names.some(p=>reportFolderChecked.has(p.id))?'disabled':''}>選択した生徒を印刷</button><button class="btn" id="folderPrintAll" ${names.length?'':'disabled'}>${filtered?'絞り込み対象を一括印刷':'全員を一括印刷'}（${names.length}名）</button></div></div>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th><input type="checkbox" id="folderToggleAll" aria-label="表示中の生徒をすべて選択" ${names.length?'':'disabled'} ${allSelected?'checked':''}></th><th>氏名</th><th>操作</th></tr></thead><tbody>${names.map(p=>`<tr><td><input type="checkbox" class="folder-person-check" data-paper-id="${escapeHTML(p.id)}" ${reportFolderChecked.has(p.id)?'checked':''}></td><td>${escapeHTML(p.name)}</td><td><div class="controls"><button class="btn small" data-view-folder-person="${escapeHTML(p.id)}">閲覧</button><button class="btn small" data-print-folder-person="${escapeHTML(p.id)}">個別印刷</button></div></td></tr>`).join('')}</tbody></table></div></div></section>`;
 }
 function folderPersonPreview(folder, paper) {
   return `<div class="controls spread" style="margin-bottom:12px"><button class="btn" id="backToFolder">← セット内の生徒一覧へ</button><div class="controls"><strong>${escapeHTML(paper.name)}</strong><button class="btn primary" id="printCurrentFolderPerson">この生徒を印刷</button></div></div><div class="paper-host"><div class="saved-paper-host">${paper.html}</div></div>`;
@@ -142,9 +150,13 @@ function folderPrint(folder,papers) {
 function bindFolderHandlers() {
   const backList=$('#backToFolders');if(backList)backList.onclick=()=>{resetFolderView();renderArchiveView()};
   const backFolder=$('#backToFolder');if(backFolder)backFolder.onclick=()=>{openedReportStudentId=null;renderArchiveView()};
-  const search=$('#folderSearch');if(search)search.oninput=e=>{folderSearch=e.target.value;$('#folderListing').innerHTML=folderListMarkup(savedReportsView.filter(f=>norm(f.title).includes(norm(folderSearch))||f.papers.some(p=>norm(p.name).includes(norm(folderSearch)))));bindFolderHandlers()};
+  bindWorkspaceClassChoice('archiveListClass',archiveClassFilters,()=>renderArchiveView());
+  bindWorkspaceClassChoice('archiveFolderClass',archiveClassFilters,()=>{
+    reportFolderChecked.clear();openedReportStudentId=null;renderArchiveView();
+  });
+  const search=$('#folderSearch');if(search)search.oninput=e=>{folderSearch=e.target.value;const folders=filteredArchiveFolders();$('#archiveFolderCount').textContent=folders.length;$('#folderListing').innerHTML=folderListMarkup(folders);bindFolderHandlers()};
   $$('[data-open-folder]').forEach(el=>el.onclick=()=>{openReportFolderId=el.dataset.openFolder;openedReportStudentId=null;reportFolderChecked.clear();renderArchiveView()});
-  $$('[data-print-folder]').forEach(el=>el.onclick=()=>{const f=savedReportsView.find(x=>x.id===el.dataset.printFolder);if(f)folderPrint(f,f.papers)});
+  $$('[data-print-folder]').forEach(el=>el.onclick=()=>{const f=savedReportsView.find(x=>x.id===el.dataset.printFolder);if(f)folderPrint(f,archiveClassPapers(f))});
   $$('[data-rename-folder]').forEach(el=>el.onclick=async()=>{
     const folder=savedReportsView.find(f=>f.id===el.dataset.renameFolder);
     if(!folder)return;
@@ -177,11 +189,11 @@ function bindFolderHandlers() {
   $$('[data-print-folder-person]').forEach(el=>el.onclick=()=>{const f=currentFolder(),p=f?.papers.find(x=>x.id===el.dataset.printFolderPerson);if(p)folderPrint(f,[p])});
   const printCurrent=$('#printCurrentFolderPerson');if(printCurrent)printCurrent.onclick=()=>{const f=currentFolder(),p=currentPaper(f);if(p)folderPrint(f,[p])};
   $$('.folder-person-check').forEach(el=>el.onchange=e=>{e.target.checked?reportFolderChecked.add(el.dataset.paperId):reportFolderChecked.delete(el.dataset.paperId);renderArchiveView()});
-  const toggle=$('#folderToggleAll');if(toggle)toggle.onchange=e=>{reportFolderChecked=e.target.checked?new Set(currentFolder().papers.map(p=>p.id)):new Set();renderArchiveView()};
-  const all=$('#folderSelectAll');if(all)all.onclick=()=>{reportFolderChecked=new Set(currentFolder().papers.map(p=>p.id));renderArchiveView()};
+  const toggle=$('#folderToggleAll');if(toggle)toggle.onchange=e=>{reportFolderChecked=e.target.checked?new Set(archiveClassPapers(currentFolder()).map(p=>p.id)):new Set();renderArchiveView()};
+  const all=$('#folderSelectAll');if(all)all.onclick=()=>{reportFolderChecked=new Set(archiveClassPapers(currentFolder()).map(p=>p.id));renderArchiveView()};
   const none=$('#folderSelectNone');if(none)none.onclick=()=>{reportFolderChecked.clear();renderArchiveView()};
-  const selectedBtn=$('#folderPrintSelected');if(selectedBtn)selectedBtn.onclick=()=>{const f=currentFolder();if(f)folderPrint(f,f.papers.filter(p=>reportFolderChecked.has(p.id)))};
-  const allBtn=$('#folderPrintAll');if(allBtn)allBtn.onclick=()=>{const f=currentFolder();if(f)folderPrint(f,f.papers)};
+  const selectedBtn=$('#folderPrintSelected');if(selectedBtn)selectedBtn.onclick=()=>{const f=currentFolder();if(f)folderPrint(f,archiveClassPapers(f).filter(p=>reportFolderChecked.has(p.id)))};
+  const allBtn=$('#folderPrintAll');if(allBtn)allBtn.onclick=()=>{const f=currentFolder();if(f)folderPrint(f,archiveClassPapers(f))};
 }
 
 // The original render hook already delegates archive pages to these now-overridden functions.
