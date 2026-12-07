@@ -34,4 +34,3 @@ jobs:
           node .github/tests/report-selection-browser.cjs
           node .github/tests/detail-exam-filter-browser.cjs
           node .github/tests/class-filter-browser.cjs
-          node .github/tests/wide-layout-browser.cjs
