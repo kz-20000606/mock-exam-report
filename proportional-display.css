@@ -1,0 +1,23 @@
+/* Scale all existing screens together, without changing their internal
+   layout or affecting print. Narrow windows keep the original scale. */
+@media screen and (min-width: 1890px) {
+  .app {
+    --screen-scale: 1;
+    zoom: var(--screen-scale);
+    min-height: calc(100vh / var(--screen-scale));
+  }
+  .app .sidebar {
+    height: calc(100vh / var(--screen-scale));
+  }
+
+  /* The v58 shell needs 1868 CSS px at full width (218 navigation + 1650
+     content). Reserve room for the vertical scrollbar before scaling. */
+  @supports (zoom: calc(100vw / 1890px)) {
+    .app { --screen-scale: clamp(1, calc(100vw / 1890px), 1.10); }
+  }
+}
+
+@media screen and (min-width: 2080px) {
+  /* Also works in browsers with zoom but without typed CSS division. */
+  .app { --screen-scale: 1.10; }
+}
