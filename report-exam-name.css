@@ -1,0 +1,45 @@
+/* Match ordinary list text, without changing the width of the report columns. */
+@media screen {
+  #appView .report-paper td.paper-exam-name-cell {
+    overflow: hidden !important;
+  }
+  #appView .report-paper .paper-exam-name {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    appearance: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+    color: #26384b;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: inherit;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #appView .report-paper button.paper-exam-name {
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+  }
+  #appView .report-paper button.paper-exam-name:focus-visible {
+    outline: 2px solid #285b8d;
+    outline-offset: -2px;
+  }
+  .exam-name-dialog {
+    width: min(32rem, calc(100% - 32px));
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: #26384b;
+  }
+  .exam-name-dialog::backdrop { background: #20374d55; }
+  .exam-name-dialog h2 { margin: 0 0 10px; font-size: 16px; }
+  .exam-name-dialog p { margin: 0 0 16px; line-height: 1.6; overflow-wrap: anywhere; }
+}
+@media print { .exam-name-dialog { display: none !important; } }
