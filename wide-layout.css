@@ -2,7 +2,7 @@
 @media screen and (min-width: 1600px) {
   .main {
     --wide-gutter: clamp(32px, 2.4vw, 48px);
-    max-width: none;
+    max-width: 1580px;
     margin-inline: 0;
     padding-inline: var(--wide-gutter);
   }
@@ -16,34 +16,47 @@
     max-width: 74rem;
   }
 
-  /* Keep control columns readable; give extra space to results and previews. */
-  .analysis-layout { grid-template-columns: 250px minmax(0, 1fr); gap: 20px; }
-  .analysis-chart svg { max-height: clamp(275px, 18vw, 325px); }
-  .analysis-regression-chart svg { max-height: 240px; }
-  .archive-browser-grid { grid-template-columns: 225px minmax(0, 1fr); gap: 18px; }
-  .report-layout { grid-template-columns: 290px minmax(0, 1fr); gap: 22px; }
-  .report-layout > div { width: 100%; max-width: 104rem; min-width: 0; }
+  /* Cap each reading surface while retaining the common left edge.
+     Past the cap, leave the extra area in the page background. */
+  #appView > .section > .section-body > .table-wrap,
+  #folderListing { max-width: 94rem; }
+  .analysis-view { max-width: 1380px; }
+  .analysis-layout { grid-template-columns: 228px minmax(0, 1fr); gap: 16px; }
+  .analysis-details .analysis-chart,
+  .analysis-details .analysis-regression-chart { max-width: 960px; }
+  .analysis-chart svg { max-height: 290px; }
+  .analysis-regression-chart svg { max-height: 225px; }
+  .archive-browser:not(.archive-browser-expanded) { max-width: 1360px; }
+  .archive-browser-grid { grid-template-columns: 210px minmax(0, 1fr); gap: 16px; }
+  .archive-browser-expanded .archive-browser-header,
+  .archive-browser-expanded .archive-browser-grid {
+    max-width: 1480px;
+    margin-inline: auto;
+  }
+  .report-layout { max-width: 1380px; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; }
+  .report-layout > div { min-width: 0; }
 
   /* Saved reports are easier to read as a screen preview. The printed sheet
      and direct-PDF renderer are outside these selectors. */
   .archive-paper-scroller .saved-paper-host .report-paper {
     aspect-ratio: auto;
     min-height: 0;
-    padding: clamp(20px, 1.6vw, 36px);
+    padding: 24px;
     gap: 14px;
   }
   .archive-paper-scroller .report-paper .chart-box > svg {
-    max-height: clamp(275px, 17vw, 365px);
+    max-height: 270px;
   }
+  .archive-paper-scroller .report-paper .chart-pair { gap: 18px; }
   .archive-paper-scroller .report-paper .chart-box h3,
   .archive-paper-scroller .report-paper .legend { font-size: 13px; }
   .archive-paper-scroller .report-paper .score-dual-table th,
   .archive-paper-scroller .report-paper .score-dual-table td {
-    font-size: 12px !important;
+    font-size: 11px !important;
     padding: 4px !important;
   }
   .archive-paper-scroller .report-paper .score-deviation,
-  .archive-paper-scroller .report-paper .score-points { font-size: 12px; }
+  .archive-paper-scroller .report-paper .score-points { font-size: 11px; }
   .archive-paper-scroller .report-paper .footer-note { margin-top: 12px; }
 }
 

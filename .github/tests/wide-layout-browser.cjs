@@ -59,7 +59,8 @@ const server=http.createServer(async(req,res)=>{
     await p.locator('#openJustSavedFolder').waitFor();
     const archiveStored=await p.evaluate(()=>archiveAll());
 
-    for(const width of [960,1440,1920,2560]){
+    const wideByRoute=new Map();
+    for(const width of [960,1440,1920,2560,3200]){
       await p.setViewportSize({width,height:1080});
       for(const route of ['home','students','exams','analysis','report','archive','settings']){
         await go(route);
@@ -70,20 +71,39 @@ const server=http.createServer(async(req,res)=>{
         }
         await css(false);
         const previous=await snapshot();
-        if(shots&&width===2560&&route==='archive')await p.screenshot({path:path.join(shots,'before.png')});
+        if(shots&&width===2560&&route==='archive'&&process.env.EXAM_OLD_CSS){
+          const older=await p.addStyleTag({path:process.env.EXAM_OLD_CSS});
+          await p.screenshot({path:path.join(shots,'before.png')});
+          await older.evaluate(el=>el.remove());
+        }
         await css(true);
         const now=await snapshot();
         if(width<1600){
           for(const key of Object.keys(now))assert.deepEqual(now[key],previous[key],width+' '+route+' '+key);
         }else{
           const [left,right,overflow]=await gutters();
-          assert.ok(left>=32&&left<=48&&right>=32&&right<=48,width+' '+route+' gutters: '+[left,right]);
+          assert.ok(left>=32&&left<=48&&right>=32,width+' '+route+' gutters: '+[left,right]);
           assert.equal(overflow,0,width+' '+route+' page overflow');
+          assert.ok(now['.main'][2]<=1580);
+          if(width===1920)wideByRoute.set(route,now);
+          if(width===3200){
+            const recent=wideByRoute.get(route);
+            for(const sel of ['.analysis-layout','.report-layout','.archive-preview-panel','#appView > .section']){
+              if(now[sel])assert.ok(Math.abs(now[sel][2]-recent[sel][2])<8,route+' '+sel+' stretches on a large monitor');
+            }
+          }
           if(route==='settings')assert.ok(now['#appView > .section'][2]<=980);
           if(route==='analysis')assert.ok(now['.analysis-controls'][2]<now['.analysis-layout'][2]);
           if(route==='archive'&&width===2560){
-            assert.ok(now['.archive-preview-panel'][2]>previous['.archive-preview-panel'][2]+500);
-            assert.ok(now['.archive-paper-scroller .report-paper'][3]<previous['.archive-paper-scroller .report-paper'][3]);
+            assert.ok(now['.archive-preview-panel'][2]<=1140);
+            const geometry=await p.locator('#archivePreviewPaper .report-paper').evaluate(paper=>{
+              const box=sel=>paper.querySelector(sel).getBoundingClientRect();
+              return {gap:paper.querySelectorAll('.chart-box').length>1?paper.querySelectorAll('.chart-box')[1].getBoundingClientRect().left-box('.chart-box').right:0,
+                scoreWidth:box('.score-dual-table').width,axisHeight:box('.chart-box svg').height};
+            });
+            assert.ok(geometry.gap<=20);
+            assert.ok(geometry.scoreWidth>=850&&geometry.scoreWidth<=1100);
+            assert.ok(geometry.axisHeight<=270);
           }
         }
         if(shots&&(width===1920||width===2560))await p.screenshot({path:path.join(shots,width+'-'+route+'.png')});
