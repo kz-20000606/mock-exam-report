@@ -144,7 +144,7 @@ function refreshWorkspaceControls(){
  const old=$('#workspaceControlHost');if(old)old.remove();
  $('#currentYear').textContent='';
  // Student list owns the two selectors next to its search field.
- if(route==='students')return;
+ if(route==='students'||route==='guide')return;
  const view=$('#appView');if(!view)return;
  const wrap=document.createElement('div');wrap.id='workspaceControlHost';wrap.className='workspace-context-bar';wrap.innerHTML=workspaceControls();
  view.prepend(wrap);

@@ -1,0 +1,16 @@
+/* Follow existing panel and typography styles without changing report layout. */
+.app-guide .section-head { flex-wrap: wrap; gap: 8px 14px; }
+.app-guide .section-body, .analysis-guide-body { line-height: 1.65; overflow-wrap: anywhere; }
+.app-guide .section-body > :first-child, .analysis-guide-body > :first-child { margin-top: 0; }
+.app-guide .section-body > :last-child, .analysis-guide-body > :last-child { margin-bottom: 0; }
+.guide-steps { padding-inline-start: 1.6em; }
+.guide-steps li + li { margin-top: 14px; }
+.guide-steps p { margin: 4px 0; }
+.guide-rules { display: grid; gap: 4px; }
+.guide-rules dt { font-weight: 700; }
+.guide-rules dt:not(:first-child) { margin-top: 8px; }
+.guide-rules dd { margin: 0; }
+.analysis-guide { margin: 0 0 12px; }
+.analysis-guide summary { color: var(--blue); cursor: pointer; font-weight: 700; width: fit-content; padding: 4px 0; }
+.analysis-guide summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.analysis-guide-body { margin-top: 8px; padding: 12px 14px; background: var(--soft); border: 1px solid var(--border); border-radius: 8px; }

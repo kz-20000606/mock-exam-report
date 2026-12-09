@@ -25,7 +25,7 @@
       return values;
     }catch(_){return {...defaults};}
   }
-  let thresholds=loadThresholds(),settingsOpen=false;
+  let thresholds=loadThresholds(),settingsOpen=false,guideOpen=false;
   let subject=null,series=null,category='all',selectedId=null,query='',sort='auto';
   let analysisMode='all';
   const labels={
@@ -307,6 +307,7 @@
       '<label>模試シリーズ<select id="analysisSeries" class="field">'+(groups().length?groups().map(([k])=>opt(k,showNameOf(k),series)).join(''):opt('','模試が未登録',''))+'</select></label>'+renderClassSelect('analysisClassFilter',analysisClassChoice(),state.students.map(s=>analysisLabels.get(s.id)),'クラス（直近）')+'</div>'+
       thresholdControls()+'</section>'+
       '<section class="analysis-classification-panel"><div class="analysis-panel-title"><span class="analysis-section-number">2</span><div><strong>成績変化の分類</strong><p>分類を選ぶと、該当する生徒の一覧が切り替わります。</p></div></div>'+
+      '<details class="analysis-guide" id="analysisGuide"'+(guideOpen?' open':'')+'><summary>判定の見方</summary><div class="analysis-guide-body">'+analysisGuideMarkup(thresholds)+'</div></details>'+
       '<div class="analysis-mode-grid">'+modeButtons+'</div>'+subButtons+'</section>'+
       '<div class="analysis-panel-title analysis-result-title"><span class="analysis-section-number">3</span><div><strong>分析結果</strong><p>左の氏名を選ぶと右側の分析詳細が切り替わります。</p></div></div>'+
       '<div class="analysis-layout">'+
@@ -319,7 +320,7 @@
         '<p class="muted">この条件に該当する生徒はいません。</p>')+'</div></aside>'+
       '<section class="analysis-details"><div class="analysis-detail-heading"><strong>分析詳細</strong><div class="analysis-navigator"><button id="analysisPrev" class="btn small" type="button">← 前へ</button><span id="analysisPosition">'+(chosen?matches.indexOf(chosen)+1:0)+' / '+matches.length+'名</span><button id="analysisNext" class="btn small" type="button">次へ →</button></div></div>'+
       '<div id="analysisDetailsContent">'+linesFor(chosen)+'</div></section>'+
-      '</div><p class="muted tiny">長期傾向：直近5回以内の模試から最低3回分で近似直線を計算し、上昇は +'+thresholds.trendUp+'／回以上、下降は −'+thresholds.trendDown+'／回以下。継続上昇・下降には近似直線の傾きの符号も一致する必要があります。</p><p class="muted tiny">判定基準：直近上昇 +'+thresholds.up+'以上・大幅上昇 +'+thresholds.rapidUp+'以上／直近下降 −'+thresholds.down+'以上・急落 −'+thresholds.rapidDown+'以上／直近3回の模試で連続上昇・下降（合計'+thresholds.sustained+'以上）／直近4回の変動幅'+thresholds.swing+'以上かつ上昇・下降が混在。同じ模試シリーズ内の連続する回を比較します。未受験は0点とみなさず、小学生の総合偏差値は受験科目数が異なる回を比較しません。</p></div>';
+      '</div></div>';
   }
   function navigate(step){
     const list=filtered(entries()),idx=list.findIndex(r=>r.student.id===selectedId);
@@ -342,6 +343,8 @@
   }
   function bind(){
     bindWorkspaceClassChoice('analysisClassFilter',analysisClassFilters,()=>{selectedId=null;render()});
+    const guide=document.getElementById('analysisGuide');
+    guide?.addEventListener('toggle',()=>{guideOpen=guide.open;});
     const thresholdPanel=document.getElementById('analysisThresholdPanel');
     if(thresholdPanel)thresholdPanel.addEventListener('toggle',()=>{settingsOpen=thresholdPanel.open;});
     document.querySelectorAll('[data-threshold]').forEach(input=>{
