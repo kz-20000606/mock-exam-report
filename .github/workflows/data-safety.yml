@@ -35,3 +35,4 @@ jobs:
           node .github/tests/detail-exam-filter-browser.cjs
           node .github/tests/class-filter-browser.cjs
           node .github/tests/proportional-display-browser.cjs
+          node .github/tests/in-app-guide-browser.cjs
