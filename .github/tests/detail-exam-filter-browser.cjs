@@ -69,6 +69,31 @@ const server=http.createServer(async(req,res)=>{
   await p.locator('#studentClassFilter').selectOption('?');
   assert.equal(await total('テスト用 生徒A'),'62.0');
   await p.locator('#studentClassFilter').selectOption('');
+  // The same exam series (and only that subject count) contributes to the mean.
+  await series.selectOption({label:'検証用の同一模試（3教科）'});
+  await round.selectOption({label:'全回の平均'});
+  assert.equal(await total('テスト用 生徒A'),'45.5');
+  assert.equal(await total('テスト用 生徒B'),'46.5');
+  assert.equal(await difference('テスト用 生徒A'),'2 / 3回');
+  assert.equal(await total('架空 受験D'),'未受験');
+  assert.equal(await difference('架空 受験D'),'0 / 3回');
+  assert.match(await p.locator('table thead').innerText(),/平均総合偏差値（3教科）.*集計回数/s);
+  await sort.selectOption('score-desc');
+  assert.match(await roster.first().innerText(),/生徒B.*46\.5/);
+  await sort.selectOption('score-asc');
+  assert.match(await roster.first().innerText(),/生徒A.*45\.5/);
+  assert.match(await roster.last().innerText(),/未受験/);
+  await sort.selectOption('name');
+  assert.equal(await total('テスト用 生徒B'),'46.5');
+  await series.selectOption({label:'検証用の同一模試（5教科）'});
+  assert.equal(await round.locator('option:checked').innerText(),'全回の平均');
+  assert.equal(await total('テスト用 生徒A'),'63.5');
+  assert.equal(await difference('テスト用 生徒A'),'2 / 2回');
+  await p.locator('#studentClassFilter').selectOption('?');
+  assert.equal(await total('テスト用 生徒A'),'63.5');
+  await p.locator('#studentClassFilter').selectOption('');
+  await round.selectOption({label:await round.locator('option').filter({hasText:'第2回'}).innerText()});
+  assert.equal(await difference('テスト用 生徒A'),'-3.0');
   const middle=await round.inputValue();
   await p.locator('#studentGradeFilter').selectOption('小5');
   // Simulate a second valid aggregate group in the same elementary test without saving.
@@ -83,6 +108,13 @@ const server=http.createServer(async(req,res)=>{
   await p.locator('#studentExamSize').selectOption('4');
   assert.equal(await total('テスト用 生徒A'),'60.0');
   assert.equal(await total('テスト用 生徒B'),'教科数が異なる');
+  await round.selectOption({label:'全回の平均'});
+  assert.equal(await total('テスト用 生徒A'),'60.0');
+  assert.equal(await difference('テスト用 生徒A'),'1 / 1回');
+  await p.locator('#studentExamSize').selectOption('2');
+  assert.equal(await total('テスト用 生徒A'),'教科数が異なる');
+  assert.equal(await total('テスト用 生徒B'),'61.0');
+  assert.equal(await difference('テスト用 生徒B'),'1 / 1回');
   await p.locator('#studentGradeFilter').selectOption('中2');
   assert.equal(await round.inputValue(),middle);
   assert.equal(await stored(),old);
@@ -151,6 +183,9 @@ const server=http.createServer(async(req,res)=>{
   await p.reload();await go('students');
   assert.match(await round.locator('option:checked').innerText(),/第4回/);
   assert.equal(await total('架空 受験D'),'56.0');
+  await round.selectOption({label:'全回の平均'});
+  assert.equal(await total('架空 受験D'),'56.0');
+  assert.equal(await difference('架空 受験D'),'1 / 3回');
   assert.deepEqual(errors,[]);
   console.log('Roster: fixed series/round, ordering, missing scores, class/grade, elementary subject counts and offline shell verified. Student detail and report scope remain independent.');
  }finally{await browser?.close();server.close();await fs.rm(folder,{recursive:true,force:true});}
