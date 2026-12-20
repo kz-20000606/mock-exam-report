@@ -104,7 +104,12 @@ const server=http.createServer(async(req,res)=>{
   await p.locator('#reportIncludeTotal').uncheck();
   await p.locator('#reportSubject-en').check();
   await p.locator('#reportSaveAction').click();
-  await open.waitFor();await open.click();await pick.waitFor();
+  await open.waitFor();
+  const newTitle=await p.locator('.report-save-name').innerText();
+  assert.match(newTitle,/_英語$/);
+  await open.click();
+  await p.locator('.archive-browser-title strong').getByText(newTitle,{exact:true}).waitFor();
+  await pick.waitFor();
   assert.deepEqual(await pick.locator('option').allTextContents(),['すべて表示','英語']);
   assert.equal(await pick.inputValue(),'');
   await pick.selectOption('en');
