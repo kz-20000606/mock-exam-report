@@ -1,10 +1,10 @@
 'use strict';
 /* Fast saved report browser: preview snapshots in-place; no IndexedDB writes. */
 (() => {
- let search='',expanded=false,bulk=false,folderKey=null,lastPaperId=null;
+ let search='',expanded=false,bulk=false,folderKey=null,lastPaperId=null,previewSubject='',previewSubjectLabel='';
  const sameFolder=folder=>{
   if(folderKey===folder.id)return;
-  folderKey=folder.id;search='';expanded=false;bulk=false;lastPaperId=null;
+  folderKey=folder.id;search='';expanded=false;bulk=false;lastPaperId=null;previewSubject=previewSubjectLabel='';
  };
  const normalized=html=>typeof window.normalizeReportScoreColumns==='function'
    ?window.normalizeReportScoreColumns(html):html;
@@ -16,7 +16,28 @@
   const visible=getVisible(folder);
   return visible.find(p=>p.id===openedReportStudentId)||visible[0]||null;
  }
- function paperContent(paper){return normalized(paper.html);}
+ function paperContent(paper){
+  const html=normalized(paper.html);
+  return previewSubject?archivedSubjectPreview(archiveSubjectModel(html),previewSubject):html;
+ }
+ function subjectOptions(paper){
+  if(!paper)return '';
+  const choices=archiveSubjectModel(normalized(paper.html)).choices;
+  if(!choices.size&&!previewSubject)return '';
+  return '<label class="archive-subject-filter">表示科目 <select class="field" id="archiveSubjectFilter"><option value="">すべて表示</option>'+
+   [...choices].map(([k,name])=>'<option value="'+k+'" '+(k===previewSubject?'selected':'')+'>'+escapeHTML(name)+'</option>').join('')+
+   (previewSubject&&!choices.has(previewSubject)?'<option value="'+previewSubject+'" selected disabled>'+escapeHTML(previewSubjectLabel)+'（保存なし）</option>':'')+
+   '</select><small>画面のみ。印刷・PDFは保存時の内容です。</small></label>';
+ }
+ function bindSubjectChoice(paper){
+  const select=document.getElementById('archiveSubjectFilter');
+  if(!select||!paper)return;
+  select.onchange=()=>{
+   previewSubject=select.value;
+   previewSubjectLabel=select.selectedOptions[0]?.textContent||'';
+   document.getElementById('archivePreviewPaper').innerHTML=paperContent(paper);
+  };
+ }
  const originalPreview=archivePreview;
  archivePreview=function(){
   const folder=currentFolder();
@@ -49,6 +70,7 @@
    '<button class="btn small" id="archiveNext" type="button">次へ →</button>'+
    '<button class="btn small" id="archiveExpand" type="button" aria-pressed="'+expanded+'">'+(expanded?'縮小表示':'拡大表示')+'</button>'+
    '<button class="btn small primary" id="printCurrentFolderPerson" type="button" '+(selected?'':'disabled')+'>個別印刷</button></div></div>'+
+   '<div id="archiveSubjectControls">'+subjectOptions(selected)+'</div>'+
    '<div class="archive-paper-scroller" id="archivePaperScroller"><div id="archivePreviewPaper" class="saved-paper-host">'+(selected?paperContent(selected):'')+'</div></div>'+
    '<p class="archive-browser-hint">生徒名をクリックするか、← → キーで成績表を切り替えられます。</p>'+
    '</section></div></div>';
@@ -69,6 +91,9 @@
   openedReportStudentId=paper.id;lastPaperId=paper.id;
   const host=document.getElementById('archivePreviewPaper');
   if(host)host.innerHTML=paperContent(paper);
+  const controls=document.getElementById('archiveSubjectControls');
+  if(controls)controls.innerHTML=subjectOptions(paper);
+  bindSubjectChoice(paper);
   const title=document.getElementById('archiveActiveName');
   if(title)title.textContent=paper.name;
   const counter=document.getElementById('archivePosition');
@@ -113,6 +138,7 @@
   const browser=document.getElementById('archiveBrowser');if(!browser)return;
   const current=shown(folder);
   if(current)lastPaperId=current.id;
+  bindSubjectChoice(current);
   bindWorkspaceClassChoice('archiveBrowserClass',archiveClassFilters,()=>{
     reportFolderChecked.clear();openedReportStudentId=null;lastPaperId=null;renderArchiveView();
   });

@@ -175,7 +175,7 @@ function reportExamNameParts(students){
 }
 function reportDefaultBaseName(students){
  const [year,grade]=activeWorkspace.split(':');
- return [year+'年度',grade,reportExamNameParts(students)].join('_');
+ return [year+'年度',grade,reportExamNameParts(students),reportSubjectNameSuffix()].filter(Boolean).join('_');
 }
 function safeReportFilename(s){return String(s).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/[. ]+$/g,'').slice(0,170)}
 function filenameFor(students){return safeReportFilename(reportDefaultBaseName(students))}
@@ -189,7 +189,8 @@ function reportStudentCandidates(){
 }
 function reportSelection(candidates=reportStudentCandidates()){
  const examIds=reportExamIds();
- const attendees=new Set(state.scores.filter(s=>examIds.has(s.examId)).map(s=>s.studentId));
+ const fields=reportSubjectCustom()?reportSubjectFields(examIds):null;
+ const attendees=new Set(state.scores.filter(s=>examIds.has(s.examId)&&(!fields||fields.some(([key])=>hasReportSubjectScore(s,key)))).map(s=>s.studentId));
  return candidates.filter(s=>attendees.has(s.id));
 }
 function snapshotReports(students){const now=new Date().toISOString();const [year,grade]=activeWorkspace.split(':');return students.map(s=>({id:makeId(),workspace:activeWorkspace,studentId:s.id,name:s.name,year:Number(year),grade,createdAt:now,title:filenameFor([s]),html:paperMarkup(s)}))}

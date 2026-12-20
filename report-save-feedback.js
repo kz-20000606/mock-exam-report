@@ -12,6 +12,7 @@ function reportSaveKey(){
     workspace:activeWorkspace,
     students:people.map(p=>[p.id,p.name,p.grade]).sort((a,b)=>a[0].localeCompare(b[0])),
     exams:[...ids].sort(),
+    reportSubjects:reportSubjectSignature(),
     scores:scores.sort((a,b)=>(a.studentId+a.examId).localeCompare(b.studentId+b.examId)),
     comments:state.settings.commentMode?people.map(p=>[p.id,state.comments[p.id]||'']):[],
     includeComments:!!state.settings.commentMode
