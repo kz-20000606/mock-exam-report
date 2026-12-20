@@ -170,7 +170,7 @@
   }
   line(ctx,30,110,W-30,110,'#264665',2);
   const charts=[...report.querySelectorAll('.chart-box')].slice(0,2);
-  const chartX=[30,700],chartWidth=[642,392];
+  const chartX=[30,700],chartWidth=report.querySelector('.report-chart-wide')?[W-60]:[642,392];
   for(let i=0;i<charts.length;i++){
    const c=charts[i],x=chartX[i],width=chartWidth[i];
    font(ctx,14,true);ctx.fillStyle='#293949';

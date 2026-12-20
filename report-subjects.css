@@ -1,0 +1,11 @@
+.report-subjects{padding:10px 0;margin:10px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.report-subjects summary{cursor:pointer}
+.report-subjects summary span{margin-left:.5em;color:#52687e;font-size:12px}
+.report-subject-choices{padding:10px 0 0}
+.report-subject-choices [role=group]{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0}
+.report-subject-choices label{display:inline-flex;align-items:center;gap:3px;min-height:32px;cursor:pointer}
+.report-subject-choices p{margin:4px 0}
+.report-paper .chart-pair.report-chart-wide{grid-template-columns:minmax(0,1fr)}
+.archive-subject-filter{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;margin:0 0 10px;font-size:12px}
+.archive-subject-filter select{min-height:34px;max-width:100%;padding-top:5px;padding-bottom:5px}
+.archive-subject-filter small{color:#52687e;font-size:11px}

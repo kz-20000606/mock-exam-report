@@ -137,9 +137,9 @@
    const n=Number(value);
    return Number.isInteger(n)?String(n):String(Math.round(n*10)/10);
  }
- function pairedTable(rows,elementary,cls,order='date'){
+ function pairedTable(rows,elementary,cls,order='date',included=null){
    const choices=elementary?ELEMENTARY_FIELDS:middleDisplayFields(rows);
-   const fields=elementary?choices.filter(([k])=>rows.some(r=>r.score?.[k]!=null||r.score?.points?.[k]!=null)):choices;
+   const fields=included??(elementary?choices.filter(([k])=>rows.some(r=>r.score?.[k]!=null||r.score?.points?.[k]!=null)):choices);
    const main=order==='name'?[['name','模試'],['date','実施日']]:[['date','実施日'],['name','模試']];
    const columnCount=fields.length*2;
    const [fixedFirst,fixedSecond]=order==='name'?[26,13]:[9,30],remaining=61;
@@ -212,6 +212,7 @@
  }
  const oldPaperMarkup=paperMarkup;
  paperMarkup=function(student){
+   if(reportSubjectCustom())return selectedSubjectsPaper(student,pairedTable);
    const html=oldPaperMarkup(student);
    const rows=scoresOf(student.id,reportExamIds());
    return updateHeading(replaceTable(html,'paper-table',pairedTable(rows,isElementaryGrade(student.grade),'paper-table')));
